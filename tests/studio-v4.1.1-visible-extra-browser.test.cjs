@@ -44,7 +44,7 @@ const OBJ=Buffer.from([
   assert.ok(Math.abs(pivot.newMin[1])<.001,"new artwork pivot is at sculpture bottom");
   assert.deepEqual(pivot.cloneFirst,pivot.sourceFirst,"vertex geometry unchanged");
   await page.locator("#multi-art-file").setInputFiles({name:"remote-obj.obj",mimeType:"text/plain",buffer:OBJ});
-  await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/5개"),null,{timeout:30000});
+  await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/8개"),null,{timeout:30000});
   await page.locator("#export-json").evaluate(el=>{const fold=el.closest("details.inspector-fold");if(fold)fold.open=true;});
   async function snapshot(){
     const [download]=await Promise.all([page.waitForEvent("download",{timeout:40000}),page.locator("#export-json").click()]);
@@ -71,7 +71,7 @@ const OBJ=Buffer.from([
   await page.locator("#multi-art-file").setInputFiles({
     name:"remote-glb.glb",mimeType:"model/gltf-binary",buffer:Buffer.from(bytes)
   });
-  await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 3/5개"),null,{timeout:30000});
+  await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 3/8개"),null,{timeout:30000});
   state=await snapshot();
   const works=state.extras.filter(o=>o.kind==="custom-glb");
   assert.equal(works.length,2,"two independent extras were placed");
