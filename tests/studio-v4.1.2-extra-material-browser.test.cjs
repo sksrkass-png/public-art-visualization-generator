@@ -48,7 +48,7 @@ const OBJ=Buffer.from([
     assert.equal(isolated.roundtrip,true,"serialized material override survives restore");
     assert.equal(isolated.reset,true,"original material restored without source changes");
     await page.locator("#multi-art-file").setInputFiles({name:"material-1.obj",mimeType:"text/plain",buffer:OBJ});
-    await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/5개"),null,{timeout:30000});
+    await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/8개"),null,{timeout:30000});
     assert.equal(await page.locator("#multi-art-apply-material").isDisabled(),false);
     await page.locator("#multi-art-material").selectOption("mirror");
     await page.locator("#multi-art-color").fill("#aabbcc");

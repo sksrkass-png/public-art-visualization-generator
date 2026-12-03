@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101113">
   <title>AXOO — Creative 3D Studio</title>
-  <link rel="stylesheet" href="./studio.css?v=4.1.2-art-materials">
+  <link rel="stylesheet" href="./studio.css?v=4.1.3-eight-artworks">
   <!-- Critical desktop layout guard: remains effective even if an older stylesheet is cached. -->
   <style id="viewport-scroll-guard">
     @media (min-width: 801px) {
@@ -38,7 +38,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.1.2 · ART MATERIALS</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
+    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.1.3 · EIGHT ARTWORKS</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
     <div class="top-actions">
       <div class="workspace-mode-switch" role="group" aria-label="3D 스튜디오 작업 화면 모드">
         <button id="workspace-quick" type="button" aria-pressed="true">⚡ QUICK</button>
@@ -190,7 +190,7 @@
         </div>
         <button class="outline full" type="button" id="sample-art">샘플 조형물 다시 넣기</button>
         <div class="art-multi-import">
-          <label class="file-button secondary" for="multi-art-file"><span>+ 추가 작품 GLB / OBJ 불러오기 · 전체 최대 5개</span><small>개별 최대 120MB · 원본 에셋 합계 300MB</small></label>
+          <label class="file-button secondary" for="multi-art-file"><span>+ 추가 작품 GLB / OBJ 불러오기 · 전체 최대 8개</span><small>개별 최대 120MB · 원본 에셋 합계 300MB</small></label>
           <input id="multi-art-file" class="sr-only" type="file" accept=".glb,.obj,model/gltf-binary,text/plain">
           <p class="hint">GLB와 OBJ(단독 메시)를 지원합니다. OBJ의 외부 MTL/텍스처는 이 간편 추가 기능에서 자동 포함하지 않습니다. 추가 작품을 클릭해 선택하거나 아래 목록에서 골라 이동·회전·크기를 변경하세요. MASTER 잠금 시 편집되지 않습니다.</p>
           <label for="multi-art-select">추가 작품 선택</label>
@@ -222,7 +222,7 @@
             </div>
             <p id="multi-art-material-status" class="hint" aria-live="polite">추가 작품을 선택해 주세요. 모델 원본 파일과 다른 작품의 재질은 변경되지 않습니다.</p>
           </div>
-          <p id="multi-art-status" class="hint" aria-live="polite">기본 작품 1개 + 추가 작품 최대 4개. 추가 작품 선택 후 삭제하면 슬롯을 다시 사용할 수 있습니다.</p>
+          <p id="multi-art-status" class="hint" aria-live="polite">기본 작품 1개 + 추가 작품 최대 7개. 추가 작품 선택 후 삭제하면 슬롯을 다시 사용할 수 있습니다.</p>
         </div>
         <p id="art-filename" class="asset-caption">현재: 편집 가능한 샘플 조형물</p>
         <p class="hint">3D 모델 파일은 개별 최대 <strong>120MB</strong>, 외부 재질·텍스처는 총 <strong>80MB</strong>입니다. OBJ+MTL은 기존 개별 40MB·최대 24개 제한을 추가 적용합니다. 여러 파일을 담은 ZIP은 3D 모델 한 개만 포함해야 합니다. 3DM은 직접 불러올 수 있으며, DXF는 현장 2D 도면 참조만 가능합니다. SKP·BLEND·DWG·RVT·IFC는 GLB 등으로 변환하세요.</p>
@@ -1092,6 +1092,6 @@
   }
 })();
 </script>
-<script type="module" src="./studio.js?v=4.1.2-art-materials"></script>
+<script type="module" src="./studio.js?v=4.1.3-eight-artworks"></script>
 </body>
 </html>

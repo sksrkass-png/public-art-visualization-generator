@@ -18,7 +18,7 @@ const OBJ=Buffer.from([
    await page.locator("#viewport canvas").waitFor({timeout:30000});
    assert.match(await page.locator("#multi-art-file").getAttribute("accept"),/\.obj/);
    await page.locator("#multi-art-file").setInputFiles({name:"AXOO-extra.obj",mimeType:"text/plain",buffer:OBJ});
-   await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/5개"),null,{timeout:30000});
+   await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/8개"),null,{timeout:30000});
    assert.equal(await page.locator("#multi-art-select option").count(),2);
    assert.match(await page.locator("#object-name").textContent(),/AXOO-extra/);
    const chosen=await page.locator("#multi-art-select").inputValue();
@@ -58,7 +58,7 @@ const OBJ=Buffer.from([
    const restored=execFileSync("unzip",["-p",zipPath,"assets/library/"+model.assetId+".obj"]);
    assert.deepEqual(restored,OBJ,"original OBJ bytes must be retained in full project ZIP");
    await page.locator("#import-project").setInputFiles(zipPath);
-   await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/5개"),null,{timeout:45000});
+   await page.waitForFunction(()=>document.querySelector("#multi-art-status")?.textContent.includes("작품 2/8개"),null,{timeout:45000});
    await page.waitForFunction(()=>document.querySelector("#save-status")?.textContent.includes("브라우저에서 로컬 처리"),null,{timeout:45000});
    await page.locator("#multi-art-select").selectOption(String(model.id));
    await page.locator("#multi-art-select-edit").click();
