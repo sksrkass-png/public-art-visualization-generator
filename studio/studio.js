@@ -820,13 +820,17 @@ function refreshAssetLibraryUI(){
   $("library-asset-file").disabled=approvedMaster || assetLibrary.size>=MAX_LIBRARY_ASSETS;
   $("library-asset-category").disabled=approvedMaster;
 }
+// Basic sculpture + seven separately imported artwork files: eight total.
+// Keep the original artwork distinct and all existing source/library limits intact.
+const MAX_TOTAL_ARTWORKS=8;
+const MAX_ADDITIONAL_ARTWORKS=MAX_TOTAL_ARTWORKS-1;
 function additionalArtworks(){
   return extrasRoot.children.filter(o=>o.userData.extraKind==="custom-glb"&&o.userData.assetCategory==="artwork");
 }
 function updateMultiArtStatus(){
   const works=additionalArtworks(),count=works.length;
-  $("multi-art-file").disabled=approvedMaster||count>=4;
-  $("multi-art-status").textContent="작품 "+(count+1)+"/5개 · 추가 슬롯 "+(4-count)+
+  $("multi-art-file").disabled=approvedMaster||count>=MAX_ADDITIONAL_ARTWORKS;
+  $("multi-art-status").textContent="작품 "+(count+1)+"/"+MAX_TOTAL_ARTWORKS+"개 · 추가 슬롯 "+(MAX_ADDITIONAL_ARTWORKS-count)+
     "개 · GLB/OBJ 원본 개별 선택·이동·회전·크기 편집 · ZIP에 보존";
   const list=$("multi-art-select"),previous=list.value;
   list.replaceChildren(new Option(count?"추가 작품 선택":"추가한 작품 없음",""));
@@ -853,8 +857,8 @@ function updateMultiArtStatus(){
 }
 async function addArtworkGLB(file){
   if(!file||approvedMaster)return;
-  if(additionalArtworks().length>=4)
-    return notify("기본 작품 포함 최대 5개입니다. 추가 작품 하나를 삭제하면 슬롯이 열립니다.");
+  if(additionalArtworks().length>=MAX_ADDITIONAL_ARTWORKS)
+    return notify("기본 작품 포함 최대 "+MAX_TOTAL_ARTWORKS+"개입니다. 추가 작품 하나를 삭제하면 슬롯이 열립니다.");
   const existingBytes=[...assetLibrary.values()].reduce((sum,a)=>sum+a.file.size,0);
   if(!/\.(?:glb|obj)$/i.test(file.name))return notify("추가 작품은 GLB 또는 OBJ 파일을 선택하세요.");
   if(file.size>MAX_LIBRARY_ITEM_BYTES||assetLibrary.size>=MAX_LIBRARY_ASSETS||existingBytes+file.size>MAX_LIBRARY_BYTES)
