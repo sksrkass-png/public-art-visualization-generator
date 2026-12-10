@@ -9,7 +9,11 @@ export const MAX_LIBRARY_ASSETS=12;
 export const MAX_LIBRARY_ITEM_BYTES=120*1024*1024;
 export const MAX_LIBRARY_BYTES=300*1024*1024;
 export const MAX_LIBRARY_TRIANGLES=250000;
-export const MAX_ARTWORK_TRIANGLES=1200000;
+// High-poly artworks stay intact: no mesh simplification or vertex reduction.
+// A scene-wide budget prevents loading several huge imports into one GPU frame.
+export const MAX_ARTWORK_TRIANGLES=6000000;
+export const MAX_VISIBLE_CUSTOM_TRIANGLES=15000000;
+export const HIGH_POLY_WARNING_TRIANGLES=1200000;
 export const ASSET_CATEGORIES=Object.freeze(["planting","person","furniture","vehicle","artwork",
   "architecture","display","media","signage"]);
 export function validLibraryManifest(list){
@@ -40,11 +44,15 @@ export function libraryStats(root,category="planting") {
     vertices+=p.count;
     triangles+=Math.floor((o.geometry.index?.count || p.count)/3);
   });
+  if(!meshes || !vertices || !triangles)
+    throw Error("표시 가능한 3D 삼각형 메시가 없습니다. OBJ/GLB를 메시 형태로 내보냈는지 확인해 주세요.");
+  const limit=category==="artwork"?MAX_ARTWORK_TRIANGLES:MAX_LIBRARY_TRIANGLES;
+  if(triangles>limit)
+    throw Error("삼각형 "+triangles.toLocaleString()+"개가 1개 모델의 안전 한도 "+limit.toLocaleString()+"개를 초과합니다. Blender 등에서 원본을 보관하고 별도 경량 GLB를 만들어 주세요.");
   const box=new THREE.Box3().setFromObject(root);
   const size=box.getSize(new THREE.Vector3());
-  if(!meshes || box.isEmpty() || !size.toArray().every(Number.isFinite) ||
-      size.lengthSq()<1e-8 || triangles>(category==="artwork"?MAX_ARTWORK_TRIANGLES:MAX_LIBRARY_TRIANGLES))
-    throw Error("배치 가능한 3D 메시가 없거나 "+(category==="artwork"?"120만":"25만")+" 개의 삼각형을 초과했습니다.");
+  if(box.isEmpty() || !size.toArray().every(Number.isFinite) || size.lengthSq()<1e-8)
+    throw Error("3D 메시 크기 또는 좌표가 유효하지 않습니다. 모델의 메시·단위·변환값을 확인해 주세요.");
   return {meshes,triangles,vertices,size:size.toArray()};
 }
 export async function parseLibraryModel(file,id,category="planting") {

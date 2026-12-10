@@ -35,7 +35,8 @@ import {FRAME_MODES,CAMERA_LENSES,normalizeVisualSettings,
   fitDistance,localContextRadius,renderQualityFlags} from "./modeling-quality.js";
 import { pairMeasurement,sceneInterferences,translateGroupPeers } from "./precision.js";
 import { parseLibraryGLB,parseLibraryModel, validLibraryManifest, libraryManifest, libraryMemoryStats,
-  MAX_LIBRARY_ASSETS, MAX_LIBRARY_BYTES, MAX_LIBRARY_ITEM_BYTES } from "./assets.js?v=4.1";
+  MAX_LIBRARY_ASSETS, MAX_LIBRARY_BYTES, MAX_LIBRARY_ITEM_BYTES,
+  MAX_ARTWORK_TRIANGLES, MAX_VISIBLE_CUSTOM_TRIANGLES, HIGH_POLY_WARNING_TRIANGLES } from "./assets.js?v=4.1.4";
 import { inspectImportedSite, validSiteAlignment } from "./site-import.js";
 import { makeExtra, extraLight, serializeExtras, validateExtras, restoreExtras, setEditorGizmosVisible, applyPlinthFinish, applyPlinthShape, upgradeGroundLight, applySpatialFinish } from "./extras.js";
 import {applyExtraArtworkMaterial,extraArtworkMaterial} from "./extra-art-materials.js";
@@ -808,7 +809,7 @@ function refreshAssetLibraryUI(){
   $("library-status").textContent="등록 "+assetLibrary.size+" / "+MAX_LIBRARY_ASSETS+" · "+
     (total/1048576).toFixed(1)+"MB / "+(MAX_LIBRARY_BYTES/1048576)+"MB · 장면 내 GLB "+placed.length+
     "개 / 약 "+perf.visibleTriangles.toLocaleString()+" 삼각형"+
-    (perf.visibleTriangles>500000?" · 저사양 GPU 주의":"");
+    (perf.visibleTriangles>HIGH_POLY_WARNING_TRIANGLES?" · 고폴리곤: 저사양 GPU·그림자 성능 주의":"");
   const chosenSource=assetLibrary.get(select.value);
   $("library-size-note").textContent=chosenSource
     ?"원본 3D 크기 "+dimensionsLabel(chosenSource.stats.size)+
@@ -867,6 +868,14 @@ async function addArtworkGLB(file){
   try{
     const asset=await parseLibraryModel(file,id,"artwork");
     if(op!==activeLibraryOperation||approvedMaster)return;
+    // Preserve original geometry; reject only when the *combined* scene would
+    // exceed the practical browser GPU budget.
+    const placed=extrasRoot.children.filter(o=>o.userData.extraKind==="custom-glb");
+    const presentTriangles=libraryMemoryStats(assetLibrary,placed).visibleTriangles;
+    if(presentTriangles+asset.stats.triangles>MAX_VISIBLE_CUSTOM_TRIANGLES)
+      throw Error("현재 추가 모델 "+presentTriangles.toLocaleString()+"개 + 새 작품 "+
+        asset.stats.triangles.toLocaleString()+"개가 장면 안전 한도 "+
+        MAX_VISIBLE_CUSTOM_TRIANGLES.toLocaleString()+"개를 초과합니다. 기존 추가 모델 일부를 제거하거나 경량 GLB를 사용해 주세요.");
     const before=editSnapshot();
     assetLibrary.set(id,asset);
     // New artwork instance v3 uses its visible mesh as the pivot, rather
@@ -909,6 +918,9 @@ async function addArtworkGLB(file){
     const combinedBounds=new THREE.Box3().setFromObject(artRoot);
     for(const other of additionalArtworks())combinedBounds.union(new THREE.Box3().setFromObject(other));
     fitCameraToBounds(combinedBounds,"기본 작품 + 추가 작품 나란히 보기");
+    if(asset.stats.triangles>HIGH_POLY_WARNING_TRIANGLES)
+      notify("고폴리곤 작품 "+asset.stats.triangles.toLocaleString()+
+        " 삼각형 · 원본 형상 유지 · 브라우저 GPU 성능에 따라 조작이 느릴 수 있습니다.");
     notify("추가 작품 표시 완료 · "+file.name+
       (scaleAdjusted?" · 원본 단위 차이로 배치 인스턴스 배율 자동 조정 (크기 도구에서 수정 가능)":"")+
       " · 이동(G)·회전(R)·크기(S) 편집 가능");

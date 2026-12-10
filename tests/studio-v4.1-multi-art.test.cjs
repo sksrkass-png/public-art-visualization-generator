@@ -13,7 +13,7 @@ vm.runInNewContext(script,context);
 const {validLibraryManifest,MAX_LIBRARY_ITEM_BYTES,MAX_LIBRARY_BYTES,MAX_ARTWORK_TRIANGLES}=context.contract;
 assert.equal(MAX_LIBRARY_ITEM_BYTES,120*1024*1024);
 assert.equal(MAX_LIBRARY_BYTES,300*1024*1024);
-assert.equal(MAX_ARTWORK_TRIANGLES,1200000);
+assert.equal(MAX_ARTWORK_TRIANGLES,6000000);
 const manifest=(names,sizes)=>names.map((name,i)=>({id:"lib"+(i+1),name,byteSize:sizes[i],category:"artwork"}));
 assert.equal(validLibraryManifest(manifest(["fifty-plus.obj"],[65*1024*1024])),true,
   "OBJ larger than 50MB must validate");
