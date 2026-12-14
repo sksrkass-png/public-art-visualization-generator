@@ -12,7 +12,17 @@ export const MAX_LIBRARY_TRIANGLES=250000;
 // High-poly artworks stay intact: no mesh simplification or vertex reduction.
 // A scene-wide budget prevents loading several huge imports into one GPU frame.
 export const MAX_ARTWORK_TRIANGLES=6000000;
-export const MAX_VISIBLE_CUSTOM_TRIANGLES=15000000;
+// High-poly models stay intact; allow larger multi-sculpture scenes within a
+// bounded safety ceiling. This is not a GPU memory guarantee.
+export const MAX_VISIBLE_CUSTOM_TRIANGLES=30000000;
+export const HIGH_POLY_SCENE_TRIANGLES=15000000;
+export const EXTREME_POLY_SCENE_TRIANGLES=25000000;
+export function scenePixelRatioCap(visibleTriangles,devicePixelRatio=1){
+  const dpr=Math.min(Math.max(Number(devicePixelRatio)||1,.5),2);
+  if(visibleTriangles>=EXTREME_POLY_SCENE_TRIANGLES)return Math.min(dpr,.75);
+  if(visibleTriangles>=HIGH_POLY_SCENE_TRIANGLES)return Math.min(dpr,1);
+  return dpr;
+}
 export const HIGH_POLY_WARNING_TRIANGLES=1200000;
 export const ASSET_CATEGORIES=Object.freeze(["planting","person","furniture","vehicle","artwork",
   "architecture","display","media","signage"]);

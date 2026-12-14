@@ -11,8 +11,9 @@ const assert=require("node:assert/strict");
   await page.locator("#viewport canvas").waitFor({timeout:30000});
   const result=await page.evaluate(async()=>{
     const THREE=await import("three");
-    const {libraryStats,MAX_ARTWORK_TRIANGLES,MAX_VISIBLE_CUSTOM_TRIANGLES,HIGH_POLY_WARNING_TRIANGLES}
-      =await import("/studio/assets.js?v=4.1.4");
+    const {libraryStats,MAX_ARTWORK_TRIANGLES,MAX_VISIBLE_CUSTOM_TRIANGLES,HIGH_POLY_WARNING_TRIANGLES,
+      HIGH_POLY_SCENE_TRIANGLES,EXTREME_POLY_SCENE_TRIANGLES,scenePixelRatioCap}
+      =await import("/studio/assets.js?v=4.1.5");
     // This is a real indexed BufferGeometry: 1,250,000 triangles, above
     // the previous 1.2M ceiling, without allocating millions of positions.
     const geometry=new THREE.BufferGeometry();
@@ -37,11 +38,18 @@ const assert=require("node:assert/strict");
     geometry.dispose();mesh.material.dispose();
     return {stats:stats.triangles, limit:MAX_ARTWORK_TRIANGLES,
       sceneLimit:MAX_VISIBLE_CUSTOM_TRIANGLES,warning:HIGH_POLY_WARNING_TRIANGLES,
+      loadedSceneFits:13377530+2014528<=MAX_VISIBLE_CUSTOM_TRIANGLES,
+      heavyThreshold:HIGH_POLY_SCENE_TRIANGLES,extremeThreshold:EXTREME_POLY_SCENE_TRIANGLES,
+      pixelCaps:[scenePixelRatioCap(15392058,2),scenePixelRatioCap(26000000,2),scenePixelRatioCap(9000000,2)],
       furnitureRejected,tooManyMessage,emptyMessage};
   });
   assert.equal(result.stats,1250000,"1.25M real triangles now accepted");
   assert.equal(result.limit,6000000);
-  assert.equal(result.sceneLimit,15000000);
+  assert.equal(result.sceneLimit,30000000);
+  assert.equal(result.loadedSceneFits,true);
+  assert.deepEqual(result.pixelCaps,[1,.75,2]);
+  assert.equal(result.heavyThreshold,15000000);
+  assert.equal(result.extremeThreshold,25000000);
   assert.equal(result.warning,1200000);
   assert.equal(result.furnitureRejected,true,"general-purpose asset budget remains strict");
   assert.match(result.tooManyMessage,/6,000,000/);
