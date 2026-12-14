@@ -810,7 +810,7 @@ function refreshAssetLibraryUI(){
   $("library-status").textContent="등록 "+assetLibrary.size+" / "+MAX_LIBRARY_ASSETS+" · "+
     (total/1048576).toFixed(1)+"MB / "+(MAX_LIBRARY_BYTES/1048576)+"MB · 장면 내 GLB "+placed.length+
     "개 / 약 "+perf.visibleTriangles.toLocaleString()+" 삼각형"+
-    (perf.visibleTriangles>=HIGH_POLY_SCENE_TRIANGLES?" · 대형 장면: 화면 픽셀 밀도 자동 최적화":"":
+    (perf.visibleTriangles>=HIGH_POLY_SCENE_TRIANGLES?" · 대형 장면: 화면 픽셀 밀도 자동 최적화":
       perf.visibleTriangles>HIGH_POLY_WARNING_TRIANGLES?" · 고폴리곤: 저사양 GPU·그림자 성능 주의":"");
   if(perf.visibleTriangles>=HIGH_POLY_SCENE_TRIANGLES)
     setupNavigationPerformance();
