@@ -36,7 +36,8 @@ import {FRAME_MODES,CAMERA_LENSES,normalizeVisualSettings,
 import { pairMeasurement,sceneInterferences,translateGroupPeers } from "./precision.js";
 import { parseLibraryGLB,parseLibraryModel, validLibraryManifest, libraryManifest, libraryMemoryStats,
   MAX_LIBRARY_ASSETS, MAX_LIBRARY_BYTES, MAX_LIBRARY_ITEM_BYTES,
-  MAX_ARTWORK_TRIANGLES, MAX_VISIBLE_CUSTOM_TRIANGLES, HIGH_POLY_WARNING_TRIANGLES } from "./assets.js?v=4.1.4";
+  MAX_ARTWORK_TRIANGLES, MAX_VISIBLE_CUSTOM_TRIANGLES, HIGH_POLY_WARNING_TRIANGLES,
+  HIGH_POLY_SCENE_TRIANGLES,EXTREME_POLY_SCENE_TRIANGLES,scenePixelRatioCap } from "./assets.js?v=4.1.5";
 import { inspectImportedSite, validSiteAlignment } from "./site-import.js";
 import { makeExtra, extraLight, serializeExtras, validateExtras, restoreExtras, setEditorGizmosVisible, applyPlinthFinish, applyPlinthShape, upgradeGroundLight, applySpatialFinish } from "./extras.js";
 import {applyExtraArtworkMaterial,extraArtworkMaterial} from "./extra-art-materials.js";
@@ -809,7 +810,10 @@ function refreshAssetLibraryUI(){
   $("library-status").textContent="등록 "+assetLibrary.size+" / "+MAX_LIBRARY_ASSETS+" · "+
     (total/1048576).toFixed(1)+"MB / "+(MAX_LIBRARY_BYTES/1048576)+"MB · 장면 내 GLB "+placed.length+
     "개 / 약 "+perf.visibleTriangles.toLocaleString()+" 삼각형"+
-    (perf.visibleTriangles>HIGH_POLY_WARNING_TRIANGLES?" · 고폴리곤: 저사양 GPU·그림자 성능 주의":"");
+    (perf.visibleTriangles>=HIGH_POLY_SCENE_TRIANGLES?" · 대형 장면: 화면 픽셀 밀도 자동 최적화":"":
+      perf.visibleTriangles>HIGH_POLY_WARNING_TRIANGLES?" · 고폴리곤: 저사양 GPU·그림자 성능 주의":"");
+  if(perf.visibleTriangles>=HIGH_POLY_SCENE_TRIANGLES)
+    setupNavigationPerformance();
   const chosenSource=assetLibrary.get(select.value);
   $("library-size-note").textContent=chosenSource
     ?"원본 3D 크기 "+dimensionsLabel(chosenSource.stats.size)+
@@ -873,9 +877,10 @@ async function addArtworkGLB(file){
     const placed=extrasRoot.children.filter(o=>o.userData.extraKind==="custom-glb");
     const presentTriangles=libraryMemoryStats(assetLibrary,placed).visibleTriangles;
     if(presentTriangles+asset.stats.triangles>MAX_VISIBLE_CUSTOM_TRIANGLES)
-      throw Error("현재 추가 모델 "+presentTriangles.toLocaleString()+"개 + 새 작품 "+
-        asset.stats.triangles.toLocaleString()+"개가 장면 안전 한도 "+
-        MAX_VISIBLE_CUSTOM_TRIANGLES.toLocaleString()+"개를 초과합니다. 기존 추가 모델 일부를 제거하거나 경량 GLB를 사용해 주세요.");
+      throw Error("기존 추가 모델 "+presentTriangles.toLocaleString()+"개 + 새 작품 "+
+        asset.stats.triangles.toLocaleString()+"개 = "+
+        (presentTriangles+asset.stats.triangles).toLocaleString()+"개로, 장면 안전 한도 "+
+        MAX_VISIBLE_CUSTOM_TRIANGLES.toLocaleString()+"개를 초과합니다. 경량 GLB로 줄이거나 다른 작품을 잠시 제거해 주세요.");
     const before=editSnapshot();
     assetLibrary.set(id,asset);
     // New artwork instance v3 uses its visible mesh as the pivot, rather
@@ -1418,18 +1423,25 @@ function applySitePreview(){
 }
 function setupNavigationPerformance(){
   const mode=$("site-navigation-performance").value;
-  const high=Math.min(window.devicePixelRatio||1,2);
-  if(mode==="quality"&&!orbitDragging)renderer.setPixelRatio(high);
+  // Large models reduce *only display pixel density*, never model geometry,
+  // material, exported render settings or stored MASTER state.
+  const placed=extrasRoot.children.filter(o=>o.userData.extraKind==="custom-glb");
+  const total=libraryMemoryStats(assetLibrary,placed).visibleTriangles;
+  const high=scenePixelRatioCap(total,window.devicePixelRatio||1);
+  if(!orbitDragging || mode==="quality")renderer.setPixelRatio(high);
 }
 let orbitDragging=false;
 orbit.addEventListener("start",()=>{
   orbitDragging=true;
-  if($("site-navigation-performance").value==="adaptive")
-    renderer.setPixelRatio(Math.min(1,window.devicePixelRatio||1));
+  if($("site-navigation-performance").value==="adaptive"){
+    const total=libraryMemoryStats(assetLibrary,
+      extrasRoot.children.filter(o=>o.userData.extraKind==="custom-glb")).visibleTriangles;
+    renderer.setPixelRatio(Math.min(1,scenePixelRatioCap(total,window.devicePixelRatio||1)));
+  }
 });
 orbit.addEventListener("end",()=>{
   orbitDragging=false;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  setupNavigationPerformance();
 });
 orbit.addEventListener("change",updateNavigationSpeed);
 function setLayerGroupVisible(key, value) {
