@@ -9,7 +9,11 @@ const assert=require("node:assert/strict");
     const page=await browser.newPage({viewport:{width:1086,height:900}});
     const pageErrors=[];page.on("pageerror",error=>pageErrors.push(error.message));
     await page.goto("http://127.0.0.1:8787/studio/",{waitUntil:"domcontentloaded"});
-    await page.locator("#viewport canvas").waitFor({timeout:30000});
+    page.on("console",message=>{if(message.type()==="error")console.error("BROWSER CONSOLE:",message.text());});
+    await page.locator("#viewport canvas").waitFor({timeout:30000}).catch(error=>{
+      console.error("BROWSER PAGE ERRORS:",JSON.stringify(pageErrors));
+      throw error;
+    });
     for(const [width,height] of [[1086,900],[1440,900],[1024,720],[801,650]]){
       await page.setViewportSize({width,height});
       await page.waitForTimeout(250);
