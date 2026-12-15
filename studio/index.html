@@ -38,7 +38,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.1.5 · HIGH-POLY HEADROOM</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
+    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.2 · MULTI-OBJECT WORKFLOW</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
     <div class="top-actions">
       <div class="workspace-mode-switch" role="group" aria-label="3D 스튜디오 작업 화면 모드">
         <button id="workspace-quick" type="button" aria-pressed="true">⚡ QUICK</button>
@@ -369,7 +369,7 @@
         <div class="section-title"><h2>🎯 선택 객체 Transform</h2><span id="object-state" class="tag">편집 가능</span></div>
         <p class="hint">작품·공간 에셋·조명을 화면에서 클릭해 선택하고 이동(G)·회전(R)·크기(S)를 조정하세요.</p>
         <button class="outline full" id="select-artwork" type="button">작품 선택</button>
-        <button class="outline full" id="delete-selected" type="button" disabled>선택한 추가 오브제 삭제 (Delete)</button>
+        <button class="outline full" id="delete-selected" type="button" disabled>선택 객체 삭제 (Delete)</button>
         <div class="section-subtitle">정밀 지면 배치</div>
         <label class="toggle"><input id="auto-ground" type="checkbox"> 이동 완료 시 지면 자동 밀착</label>
         <label for="ground-offset">지면 위 간격 (m)</label>
@@ -451,7 +451,7 @@
         <button id="precision-duplicate" class="outline full" type="button">선택한 작품·오브제 복제 (X +2m)</button>
         <fieldset class="precision-group-fieldset">
           <legend>그룹 지정 · 이동은 함께, 회전과 크기는 개별</legend>
-          <p class="hint">Ctrl/⌘+클릭으로 3D 배치 객체를 다중 선택하거나 아래 목록의 체크박스를 선택하세요. 작품 원본·현장 모델은 일괄 이동 대상이 아닙니다.</p>
+          <p class="hint">메인 작품과 추가 작품을 Ctrl/⌘/Shift+클릭하거나 아래 체크박스로 다중 선택하세요. 우클릭하면 그룹 지정·해제·이동·삭제 메뉴가 열립니다. 현장 모델은 제외됩니다.</p>
           <input id="precision-multi-search" type="search" placeholder="다중 선택할 객체 찾기 · 이름/번호" aria-label="다중 선택 객체 검색">
           <div class="inline batch-select-actions">
             <button id="precision-select-visible" class="outline full" type="button">검색 결과 선택</button>
@@ -460,8 +460,9 @@
           <p id="precision-selected-count" class="hint" aria-live="polite">다중 선택 0개</p>
           <div id="precision-group-list" class="precision-group-list"></div>
           <div class="inline"><button id="precision-group" class="outline full" type="button">선택 객체 그룹 묶기</button><button id="precision-ungroup" class="outline full" type="button">선택 객체 그룹 해제</button></div>
+          <button id="precision-restore-main" class="outline full" type="button" hidden>메인 작품 다시 표시</button>
         </fieldset>
-        <p class="hint">그룹 이동은 대표 객체의 위치 XYZ를 변경하거나 이동 기즈모를 놓으면 적용됩니다. 원본 건물은 그룹에 포함할 수 없습니다.</p>
+        <p class="hint">그룹 또는 다중 선택 객체는 G 이동 기즈모 또는 XYZ 위치값으로 함께 이동합니다. R/S는 대표 객체에만 적용됩니다. 정렬·등간격 기능은 기존 추가 배치 객체용입니다.</p>
         <div class="workspace-batch-panel">
           <h3>📐 v3.9 · 여러 객체 정렬·등간격 배치</h3>
           <p class="hint">배치된 독립 객체만 X/Z 방향으로 이동합니다. 각 객체의 월드 경계박스 기준이며, 회전·배율·Y높이·원본 형상은 변경하지 않습니다. 등간격은 3개 이상이 필요합니다.</p>
@@ -758,7 +759,7 @@
         <h2>📷 카메라 / 시점</h2>
         <label for="nav-speed">마우스 탐색 속도 <output id="nav-speed-value">3.4×</output></label>
         <input type="range" id="nav-speed" min=".5" max="5" step=".1" value="3.4">
-        <p class="hint">우클릭 이동은 회전보다 빠르게 설정됩니다. 큰 OBJ 현장에서는 카메라 거리에 따라 이동 감도를 자동 보정합니다. 왼쪽 클릭으로 선택, 빈 곳 클릭으로 해제합니다.</p>
+        <p class="hint">우클릭 이동은 회전보다 빠르게 설정됩니다. 큰 OBJ 현장에서는 카메라 거리에 따라 이동 감도를 자동 보정합니다. 왼쪽 클릭으로 선택, Ctrl/Shift+클릭으로 다중 선택, 빈 곳 클릭으로 해제합니다. 짧은 우클릭은 객체 메뉴, 우클릭 드래그는 카메라 이동입니다.</p>
         <div class="views">
           <button type="button" data-view="main">Main</button>
           <button type="button" data-view="eye">Eye</button>
@@ -1093,6 +1094,6 @@
   }
 })();
 </script>
-<script type="module" src="./studio.js?v=4.1.5-high-poly-headroom"></script>
+<script type="module" src="./studio.js?v=4.2-multi-object"></script>
 </body>
 </html>

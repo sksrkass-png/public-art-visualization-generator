@@ -199,6 +199,7 @@ let masterSnapshots = [], sourceDimensions = null;
 let selectedMode = "translate";
 let selectedRoot = artRoot, placementMode = null, nextExtraId = 1;
 const groupChecked=new Set();
+let artworkContextMenu=null, lastGroupDragPosition=null;
 const UI_LOCAL_KEY="axoo-studio-workspace-v3.9";
 const catalogKinds=CONTEXT_CATALOG.map(item=>item.kind);
 function readWorkspacePreference(){
@@ -465,39 +466,64 @@ function refreshFavoriteBadges(){
   $("context-favorites-only").textContent=favoritesOnly?"★ 즐겨찾기 필터 해제":"☆ 즐겨찾기만 보기";
   $("context-favorites-only").setAttribute("aria-pressed",String(favoritesOnly));
 }
+// v4.2: main artwork has stable editor ID 0; extras keep their existing IDs.
+function batchKey(root){return root===artRoot?0:root.userData.extraId;}
 function batchSearchMatches(){
   const query=$("precision-multi-search").value.trim().toLocaleLowerCase("ko-KR");
-  if(query)return extrasRoot.children.filter(root=>
-    root.name.toLocaleLowerCase("ko-KR").includes(query)||
-    String(root.userData.extraId).includes(query));
-  return extrasRoot.children.slice(-100);
+  if(query)return modelingObjects().filter(root=>root.name.toLocaleLowerCase("ko-KR").includes(query)||
+    String(batchKey(root)).includes(query)||(root===artRoot&&"메인 기본 작품 main".includes(query)));
+  return [artRoot,...extrasRoot.children.slice(-100)];
+}
+function logicalMembers(root){
+  return root?.userData.groupId?modelingObjects().filter(o=>o.userData.groupId===root.userData.groupId):root?[root]:[];
+}
+function checkedRoots(){return modelingObjects().filter(root=>groupChecked.has(batchKey(root)));}
+function activeBatchRoots(){
+  const roots=checkedRoots();
+  return roots.length&&roots.includes(selectedRoot)?roots:logicalMembers(selectedRoot);
+}
+function batchEditable(roots){
+  return roots.length>0&&roots.every(o=>canEditObject(o,artRoot,layerState,approvedMaster))&&
+    (!roots.includes(artRoot)||linkedPlinths().every(o=>canEditObject(o,artRoot,layerState,approvedMaster)));
+}
+function canDeleteSelection(){
+  return !!(gizmoRequested||groupChecked.size||selectedRoot!==artRoot)&&batchEditable(activeBatchRoots());
+}
+function setBatchRoots(roots,preferred){
+  groupChecked.clear();
+  for(const o of roots)groupChecked.add(batchKey(o));
+  if(!roots.length){clearCanvasSelection();return;}
+  selectRoot(roots.includes(preferred)?preferred:roots[roots.length-1],true,{keepBatch:true});
+  if(roots.length>1)changeMode("translate");
 }
 function refreshBatchStatus(){
   const count=groupChecked.size;
-  $("precision-selected-count").textContent="다중 선택 "+count+"개 · Ctrl/⌘+클릭으로 추가/해제"+
+  $("precision-selected-count").textContent="다중 선택 "+count+"개 · Ctrl/⌘/Shift+클릭으로 추가/해제"+
     (approvedMaster?" · MASTER LOCK":"");
-  $("workspace-align").disabled=approvedMaster||count<2;
-  $("workspace-distribute").disabled=approvedMaster||count<3;
+  $("workspace-align").disabled=approvedMaster||count<2||groupChecked.has(0);
+  $("workspace-distribute").disabled=approvedMaster||count<3||groupChecked.has(0);
   $("precision-select-visible").disabled=approvedMaster;
   $("precision-clear-selection").disabled=count===0;
+  const restore=$("precision-restore-main");
+  if(restore){restore.hidden=artRoot.userData.layerHidden!==true;restore.disabled=approvedMaster||layerState.groups.artwork.locked;}
 }
-function toggleBatchRoot(root){
-  if(approvedMaster||root?.parent!==extrasRoot||
-     !canEditObject(root,artRoot,layerState,approvedMaster))
-    return notify("작품 원본·현장·잠긴 객체는 다중 편집할 수 없습니다.");
-  const id=root.userData.extraId;
-  if(groupChecked.has(id))groupChecked.delete(id);
-  else groupChecked.add(id);
-  refreshPrecisionUI();
-  notify("다중 선택 "+groupChecked.size+"개 · 체크박스 또는 Ctrl/⌘+클릭");
+function toggleBatchRoot(root,{seed=true,checked}={}){
+  const members=logicalMembers(root);
+  if(!batchEditable(members))return notify("MASTER 또는 잠금·숨김 객체는 다중 편집할 수 없습니다.");
+  const current=new Set(checkedRoots());
+  if(seed&&!current.size&&gizmoRequested&&selectedRoot!==root&&batchEditable(logicalMembers(selectedRoot)))
+    for(const o of logicalMembers(selectedRoot))current.add(o);
+  const add=checked??!members.every(o=>current.has(o));
+  for(const o of members){if(add)current.add(o);else current.delete(o);}
+  setBatchRoots([...current],add?root:selectedRoot);
+  notify("다중 선택 "+groupChecked.size+"개 · 우클릭으로 그룹 지정/해제");
 }
 function chooseBatchSearchResults(){
   if(approvedMaster)return notify("MASTER LOCK에서는 여러 객체를 수정할 수 없습니다.");
-  const matches=batchSearchMatches().filter(root=>
-    canEditObject(root,artRoot,layerState,approvedMaster));
-  for(const root of matches)groupChecked.add(root.userData.extraId);
-  refreshPrecisionUI();
-  notify("배치 객체 "+matches.length+"개 추가 선택 · 잠긴 원본 현장/작품은 제외");
+  const matches=batchSearchMatches().filter(root=>batchEditable(logicalMembers(root)));
+  const roots=[...new Set([...checkedRoots(),...matches.flatMap(logicalMembers)])];
+  setBatchRoots(roots,selectedRoot);
+  notify("배치 객체 "+roots.length+"개 선택 · 잠긴 현장/객체 제외");
 }
 function runBatchTransform(action){
   if(approvedMaster)return notify("MASTER LOCK을 먼저 해제하고 새 Revision에서 배치하세요.");
@@ -835,7 +861,7 @@ function additionalArtworks(){
 function updateMultiArtStatus(){
   const works=additionalArtworks(),count=works.length;
   $("multi-art-file").disabled=approvedMaster||count>=MAX_ADDITIONAL_ARTWORKS;
-  $("multi-art-status").textContent="작품 "+(count+1)+"/"+MAX_TOTAL_ARTWORKS+"개 · 추가 슬롯 "+(MAX_ADDITIONAL_ARTWORKS-count)+
+  $("multi-art-status").textContent="작품 "+(count+1)+"/"+MAX_TOTAL_ARTWORKS+"개"+(artRoot.userData.layerHidden?" (메인 숨김)":"")+" · 추가 슬롯 "+(MAX_ADDITIONAL_ARTWORKS-count)+
     "개 · GLB/OBJ 원본 개별 선택·이동·회전·크기 편집 · ZIP에 보존";
   const list=$("multi-art-select"),previous=list.value;
   list.replaceChildren(new Option(count?"추가 작품 선택":"추가한 작품 없음",""));
@@ -994,25 +1020,25 @@ function modelingObjects(){
 }
 function renderPrecisionRows(){
   const list=$("precision-group-list"),previous=groupChecked;
-  const selectedIds=new Set(extrasRoot.children.map(root=>root.userData.extraId));
+  const selectedIds=new Set(modelingObjects().map(batchKey));
   for(const id of previous)if(!selectedIds.has(id))previous.delete(id);
   list.replaceChildren();
   // Avoid building thousands of checkbox DOM nodes after every placement.
   // Preserve selected and previously checked distant IDs for grouping.
   const query=$("precision-multi-search").value.trim();
   const recent=batchSearchMatches();
-  const kept=query?[]:extrasRoot.children.filter(x=>
-    (previous.has(x.userData.extraId)||x===selectedRoot)&&!recent.includes(x));
+  const kept=query?[]:modelingObjects().filter(x=>
+    (previous.has(batchKey(x))||x===selectedRoot)&&!recent.includes(x));
   const visible=query?recent.slice(0,150):[...kept,...recent];
   for(const root of visible){
     const label=document.createElement("label");
     const check=document.createElement("input");
-    check.type="checkbox";check.dataset.precisionGroupId=String(root.userData.extraId);
-    check.checked=previous.has(root.userData.extraId);
+    check.type="checkbox";check.dataset.precisionGroupId=String(batchKey(root));
+    check.checked=previous.has(batchKey(root));
     label.classList.toggle("is-batch-selected",check.checked);
     check.disabled=!canEditObject(root,artRoot,layerState,approvedMaster);
     const suffix=root.userData.groupId?" · 그룹 #"+root.userData.groupId:"";
-    label.append(check,document.createTextNode(" "+root.name+suffix));
+    label.append(check,document.createTextNode(" "+(root===artRoot?"메인 · ":"")+root.name+suffix));
     list.append(label);
   }
 }
@@ -1032,8 +1058,8 @@ function refreshPrecisionUI(){
     else input.selectedIndex=id==="measure-second" && candidates.length>1?1:0;
   }
   $("precision-duplicate").disabled=!selectedCanEdit();
-  $("precision-group").disabled=approvedMaster || groupChecked.size<2;
-  $("precision-ungroup").disabled=approvedMaster || !selectedRoot?.userData?.groupId;
+  $("precision-group").disabled=!batchEditable(checkedRoots()) || groupChecked.size<2;
+  $("precision-ungroup").disabled=!batchEditable(activeBatchRoots()) || !activeBatchRoots().some(o=>o.userData.groupId);
   refreshBatchStatus();
 }
 function duplicateEditable(){
@@ -1059,33 +1085,37 @@ function duplicateEditable(){
   notify("원형을 변경하지 않고 "+root.name+" 복제본을 2m 옆에 배치했습니다.");
 }
 function createLogicalGroup(){
-  if(approvedMaster)return;
-  const list=extrasRoot.children.filter(root=>groupChecked.has(root.userData.extraId));
-  if(list.length<2 || list.some(root=>!canEditObject(root,artRoot,layerState,approvedMaster)))
-    return notify("그룹으로 묶을 편집 가능한 오브제 2개 이상을 선택하세요.");
-  const used=new Set(extrasRoot.children.map(x=>x.userData.groupId).filter(Boolean));
-  let id=1;
-  while(used.has(id))id++;
-  if(!Number.isSafeInteger(id))return notify("그룹 ID 범위를 초과했습니다.");
+  const list=[...new Set(checkedRoots().flatMap(logicalMembers))];
+  if(list.length<2 || !batchEditable(list))
+    return notify("그룹으로 묶을 편집 가능한 객체 2개 이상을 선택하세요.");
+  const used=new Set(modelingObjects().map(x=>x.userData.groupId).filter(Boolean));
+  let id=1;while(used.has(id))id++;
   const before=editSnapshot();
   for(const root of list)root.userData.groupId=id;
-  groupChecked.clear();
+  setBatchRoots(list,selectedRoot);
   commit(before);
-  refreshPrecisionUI();
-  notify(list.length+"개 오브제를 그룹 #"+id+"로 연결했습니다. 이동만 함께 적용됩니다.");
+  notify(list.length+"개 객체를 그룹 #"+id+"로 묶었습니다. 위치 이동은 함께 적용됩니다.");
 }
 function ungroupLogical(){
-  if(approvedMaster || !selectedRoot?.userData.groupId)return;
-  const before=editSnapshot();
-  const id=selectedRoot.userData.groupId;
-  for(const root of extrasRoot.children)if(root.userData.groupId===id)root.userData.groupId=null;
+  const ids=new Set(activeBatchRoots().map(o=>o.userData.groupId).filter(Boolean));
+  const list=modelingObjects().filter(o=>ids.has(o.userData.groupId));
+  if(!batchEditable(list))return notify("그룹의 잠금·숨김을 해제한 뒤 그룹을 해제하세요.");
+  const before=editSnapshot(),selection=activeBatchRoots();
+  for(const root of list)root.userData.groupId=null;
+  setBatchRoots([...new Set([...selection,...list])],selectedRoot);
   commit(before);
-  refreshPrecisionUI();
-  notify("그룹 #"+id+" 연결을 해제했습니다.");
+  notify("그룹 연결 해제 · 빈 곳을 클릭하면 다시 개별 선택할 수 있습니다.");
 }
 function shiftGroupMembers(selected,delta){
-  return translateGroupPeers(extrasRoot,selected,delta,
-    other=>canEditObject(other,artRoot,layerState,approvedMaster));
+  if(delta.lengthSq()<1e-16)return;
+  const roots=activeBatchRoots();
+  if(!batchEditable(roots))return;
+  const mainIncluded=roots.includes(artRoot),linked=mainIncluded?linkedPlinths():[];
+  for(const other of roots){
+    if(other===selected||linked.includes(other))continue;
+    other.position.add(delta);
+  }
+  if(mainIncluded&&selected!==artRoot)for(const plinth of linked)if(plinth!==selected)plinth.position.add(delta);
 }
 function measuredPairs(){
   const referenceKey=$("measure-first").value,targetKey=$("measure-second").value;
@@ -1332,8 +1362,8 @@ function collectPrecisionReport(){
       return {distance3DM:a.distanceTo(b),horizontalDistanceM:Math.hypot(a.x-b.x,a.z-b.z),heightDifferenceM:Math.abs(a.y-b.y)};
     })():null,
     objectMeasurement:lastDistanceReport,interference:lastCollisionReport,
-    logicalGroups:extrasRoot.children.filter(x=>x.userData.groupId).map(x=>({
-      name:x.name,id:x.userData.extraId,groupId:x.userData.groupId
+    logicalGroups:modelingObjects().filter(x=>x.userData.groupId).map(x=>({
+      name:x.name,id:batchKey(x),groupId:x.userData.groupId
     })),
     warning:"CAD 실측 검증이나 충돌 메시 삼각형 판정이 아닙니다. 실제 현장 도면 및 전문가 검토가 필요합니다."
   };
@@ -1344,12 +1374,13 @@ function exportPrecisionReport(){
   download(safeFileName()+"-precision-audit.json",new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
 }
 function selectedCanEdit() {
-  return canEditObject(selectedRoot,artRoot,layerState,approvedMaster);
+  return batchEditable(activeBatchRoots());
 }
 function refreshLayers({redrawSite = false} = {}) {
   // Clear temporary clipped/ghost display before recomputing source visibility.
   const resumeSite=siteViewport.suspend();
   const entries=applyLayerVisibility(layerState,siteRoot,artRoot,extrasRoot);
+  if(artRoot.userData.layerHidden===true)artRoot.visible=false;
   resumeSite();
   const counts=siteLayerCounts(entries);
   $("site-mesh-count").textContent=entries.length+"개";
@@ -1374,7 +1405,7 @@ function refreshLayers({redrawSite = false} = {}) {
   else if(gizmoRequested && !transform.dragging && transform.object!==selectedRoot) transform.attach(selectedRoot);
   refreshSelectionOutline();
   controls.forEach(input=>{input.disabled=!selectedCanEdit();});
-  $("delete-selected").disabled=!selectedCanEdit() || selectedRoot===artRoot;
+  $("delete-selected").disabled = !canDeleteSelection();
   $("ground-selected").disabled=!selectedCanEdit();
   $("pick-selected-site").disabled=!selectedCanEdit();
   $("apply-height").disabled=!canEditObject(artRoot,artRoot,layerState,approvedMaster);
@@ -1991,6 +2022,9 @@ function setArtwork(object, name, options = {}) {
   // The old base artwork may be replaced only after the user deletes its
   // clones; ZIP restore replaces everything from a validated package.
   clearGroup(artRoot);
+  artRoot.userData.groupId=null;
+  artRoot.userData.layerHidden=false;
+  groupChecked.clear();
   artRoot.position.set(0, 0, 0);
   artRoot.rotation.set(0, 0, 0);
   artRoot.scale.set(1, 1, 1);
@@ -2141,7 +2175,9 @@ async function loadPlan(file) {
   }
 }
 function snapshot(root = artRoot) {
-  return { p: root.position.toArray(), r: root.rotation.toArray().slice(0, 3), s: root.scale.toArray() };
+  return { p: root.position.toArray(), r: root.rotation.toArray().slice(0, 3), s: root.scale.toArray(),
+    ...(root===artRoot&&root.userData.groupId?{groupId:root.userData.groupId}:{}),
+    ...(root===artRoot&&root.userData.layerHidden===true?{hidden:true}:{}) };
 }
 // v2.1 — precision mounting is always user-initiated. Source mesh vertices remain intact.
 function artworkWorldBox(){
@@ -2314,6 +2350,9 @@ function restore(data) {
   artRoot.position.fromArray(data.p);
   artRoot.rotation.set(...data.r);
   artRoot.scale.fromArray(data.s);
+  artRoot.userData.groupId=Number.isSafeInteger(data.groupId)&&data.groupId>0?data.groupId:null;
+  artRoot.userData.layerHidden=data.hidden===true;
+  artRoot.visible=layerState.groups.artwork.visible&&!artRoot.userData.layerHidden;
   updateInspector(true);
 }
 function restoreEdit(state) {
@@ -2541,7 +2580,7 @@ function updateInspector(force = false) {
     $("extra-light-power-value").textContent = light.intensity.toFixed(1);
     $("extra-light-color").value = "#" + light.color.getHexString();
   }
-  $("delete-selected").disabled = !selectedCanEdit() || selectedRoot === artRoot;
+  $("delete-selected").disabled = !canDeleteSelection();
   if (selectedRoot === artRoot) $("art-height").value = d.y ? Number(d.y.toFixed(2)) : 0;
 }
 function changeMode(mode) {
@@ -2721,22 +2760,24 @@ function updateExtrasStatus() {
     button.classList.toggle("active", Number(button.dataset.extraId) === activeId);
     button.disabled = !object || !canEditObject(object,artRoot,layerState,approvedMaster);
   }
-  $("delete-selected").disabled = !selectedCanEdit() || selectedRoot === artRoot;
+  $("delete-selected").disabled = !canDeleteSelection();
   refreshPrecisionUI();
 }
 let gizmoRequested=false;
 function refreshSelectionOutline(){
-  const visible=gizmoRequested&&selectedRoot?.parent&&selectedRoot.visible &&
-    (selectedRoot===artRoot?layerState.groups.artwork.visible:
-       !selectedRoot.userData.layerHidden);
-  if(visible){
-    selectedRoot.updateMatrixWorld(true);
-    selectionBounds.setFromObject(selectedRoot);
+  selectionBounds.makeEmpty();
+  if(gizmoRequested){
+    for(const root of activeBatchRoots()){
+      if(!root?.parent||!root.visible||root.userData.layerHidden)continue;
+      root.updateMatrixWorld(true);
+      selectionBounds.union(new THREE.Box3().setFromObject(root));
+    }
   }
-  selectionOutline.visible=!!visible&&!selectionBounds.isEmpty();
+  selectionOutline.visible=!selectionBounds.isEmpty();
   viewport.dataset.selectionActive=selectionOutline.visible?"yes":"no";
 }
 function clearCanvasSelection(){
+  groupChecked.clear();
   gizmoRequested=false;
   transform.detach();
   selectedRoot=artRoot;
@@ -2745,12 +2786,18 @@ function clearCanvasSelection(){
   updateInspector(true);
   updateExtrasStatus();
 }
-function selectRoot(object, showGizmo=false) {
+function selectRoot(object, showGizmo=false,{keepBatch=false}={}) {
   selectedRoot = object || artRoot;
+  if(!keepBatch){
+    groupChecked.clear();
+    const members=showGizmo?logicalMembers(selectedRoot):[];
+    if(members.length>1)for(const o of members)groupChecked.add(batchKey(o));
+  }
   updateMultiArtStatus();
   gizmoRequested=!!showGizmo;
   if (gizmoRequested && selectedCanEdit())transform.attach(selectedRoot);
   else transform.detach();
+  if(gizmoRequested&&activeBatchRoots().length>1)changeMode("translate");
   refreshSelectionOutline();
   updateInspector(true);
   updateExtrasStatus();
@@ -2822,21 +2869,41 @@ function createPlacedExtra(kind, position) {
   commit(before);
   return root;
 }
+function restoreMainArtwork(){
+  if(approvedMaster||layerState.groups.artwork.locked||!artRoot.userData.layerHidden)return;
+  const before=editSnapshot();
+  artRoot.userData.layerHidden=false;
+  layerState.groups.artwork.visible=true;
+  selectRoot(artRoot,true);
+  commit(before);
+  notify("메인 작품을 다시 표시했습니다. 원본 파일과 위치는 유지됩니다.");
+}
 function deleteSelectedExtra() {
-  if (!selectedCanEdit() || selectedRoot === artRoot || !selectedRoot.parent) return;
-  const before = editSnapshot();
-  const deletedId=selectedRoot.userData.extraKind==="custom-glb" &&
-    selectedRoot.userData.assetCategory==="artwork"?selectedRoot.userData.assetId:null;
-  selectedRoot.parent.remove(selectedRoot);
-  selectRoot(artRoot);
-  if(deletedId && !extrasRoot.children.some(o=>o.userData.assetId===deletedId)){
-    assetLibrary.delete(deletedId);
-    clearUndo(); // discarded source can't be resurrected from an obsolete undo snapshot
+  if(!canDeleteSelection())return;
+  const roots=activeBatchRoots();
+  const main=roots.includes(artRoot);
+  const candidates=new Set(roots.filter(o=>o!==artRoot&&o.userData.extraKind==="custom-glb"&&
+    o.userData.assetCategory==="artwork").map(o=>o.userData.assetId));
+  const discarded=[...candidates].filter(id=>!extrasRoot.children.some(o=>!roots.includes(o)&&o.userData.assetId===id));
+  if((main||roots.length>1)&&!window.confirm(roots.length+"개 선택 객체를 삭제할까요?"+
+    (main?" 메인 작품은 원본을 보존하고 장면에서 숨깁니다.":"")+
+    (discarded.length?" 추가 작품 원본 슬롯도 정리되며 이 삭제는 Ctrl+Z로 복원할 수 없습니다.":" Ctrl+Z로 복원할 수 있습니다.")))return;
+  const before=editSnapshot();
+  for(const root of roots){
+    root.userData.groupId=null;
+    if(root===artRoot)root.userData.layerHidden=true;
+    else extrasRoot.remove(root);
+  }
+  clearCanvasSelection();
+  refreshLayers();
+  if(discarded.length){
+    for(const id of discarded)assetLibrary.delete(id);
+    clearUndo();
     refreshAssetLibraryUI();
-    notify("추가 작품과 원본 GLB 슬롯을 정리했습니다. 복원하려면 GLB를 다시 불러오세요.");
+    notify(roots.length+"개 객체 삭제 · 추가 작품 원본 슬롯 정리 완료. 삭제한 추가 파일은 재가져오기 필요.");
   }else{
     commit(before);
-    notify("선택한 오브제를 삭제했습니다. Ctrl+Z로 복원할 수 있습니다.");
+    notify(roots.length+"개 객체 삭제 · Ctrl+Z로 복원할 수 있습니다.");
   }
   updateMultiArtStatus();
 }
@@ -2847,6 +2914,7 @@ function groundSelected({ silent = false } = {}) {
     return null;
   }
   const before = editSnapshot();
+  const oldPosition=selectedRoot.position.clone();
   // Artwork with a linked plinth must touch the site at the PLINTH bottom,
   // not at the sculpture's raised bottom.
   const linked=selectedRoot===artRoot?linkedPlinths():[];
@@ -2861,6 +2929,8 @@ function groundSelected({ silent = false } = {}) {
       for(const other of linked.slice(1))other.position.y+=result.deltaY;
       updateLight();
     }
+    shiftGroupMembers(selectedRoot,selectedRoot.position.clone().sub(oldPosition));
+    if(activeBatchRoots().includes(artRoot))updateLight();
     commit(before);
     updateInspector(true);
     $("ground-status").textContent = "밀착 완료 · 표면 높이 " + result.surfaceHeight.toFixed(2) +
@@ -2875,6 +2945,7 @@ function groundSelected({ silent = false } = {}) {
 function placeSelectedOnSite(hit) {
   if (!selectedCanEdit() || !hit) return;
   const before = editSnapshot();
+  const oldPosition=selectedRoot.position.clone();
   const linked=selectedRoot===artRoot?linkedPlinths():[];
   if(linked.length){
     const assembly=artworkAssemblyBounds();
@@ -2896,6 +2967,8 @@ function placeSelectedOnSite(hit) {
       selectedRoot.position.y += hit.point.y + toFinite($("ground-offset").value, 0, -20, 50) - box.min.y;
     }
   }
+  shiftGroupMembers(selectedRoot,selectedRoot.position.clone().sub(oldPosition));
+  if(activeBatchRoots().includes(artRoot))updateLight();
   commit(before);
   updateInspector(true);
   $("ground-status").textContent = "현장 클릭 배치 완료 · X " + hit.point.x.toFixed(2) +
@@ -2958,14 +3031,14 @@ function handleSelection(event) {
     let obj=hit.object;
     while(obj.parent && obj.parent!==extrasRoot && obj.parent!==artRoot) obj=obj.parent;
     const root=obj.parent===extrasRoot ? obj : artRoot;
-    return canEditObject(root,artRoot,layerState,false);
+    return root.visible&&canEditObject(root,artRoot,layerState,false);
   });
+  if (!first && (event.ctrlKey||event.metaKey||event.shiftKey)) return;
   if (!first) { clearCanvasSelection(); return; }
   let candidate = first.object;
   while (candidate.parent && candidate.parent !== extrasRoot && candidate.parent !== artRoot) candidate = candidate.parent;
-  if(event.ctrlKey||event.metaKey){
-    if(candidate.parent===extrasRoot)toggleBatchRoot(candidate);
-    else notify("다중 선택은 독립 배치 에셋에만 적용합니다. 작품은 개별 편집하세요.");
+  if(event.ctrlKey||event.metaKey||event.shiftKey){
+    toggleBatchRoot(candidate.parent===extrasRoot?candidate:artRoot);
     return;
   }
   if (candidate.parent === extrasRoot) selectRoot(candidate,true);
@@ -2995,13 +3068,13 @@ function setTransformFromField(el) {
       offset: toFinite($("ground-offset").value, 0, -20, 50)
     });
   }
-  if(el.dataset.transform==="position" && selectedRoot!==artRoot)
+  if(el.dataset.transform==="position")
     shiftGroupMembers(selectedRoot,selectedRoot.position.clone().sub(oldPosition));
   if(el.dataset.transform==="position" && selectedRoot===artRoot)
     translateLinkedPlinths(selectedRoot.position.clone().sub(oldPosition));
   commit(before);
   updateInspector();
-  if(selectedRoot===artRoot)updateLight();
+  if(activeBatchRoots().includes(artRoot))updateLight();
   refreshSelectionOutline();
 }
 const SITE_MODEL_FORMATS = MODEL_FORMATS;
@@ -3255,7 +3328,9 @@ function isTriple(a) {
 }
 function validTransform(t) {
   return t && isTriple(t.p) && isTriple(t.r) && isTriple(t.s) &&
-    t.s.every(v => v > .00001 && v < 1000);
+    t.s.every(v => v > .00001 && v < 1000) &&
+    (t.groupId===undefined||(Number.isSafeInteger(t.groupId)&&t.groupId>0)) &&
+    (t.hidden===undefined||typeof t.hidden==="boolean");
 }
 function validateProjectConfig(data) {
   if (!data || data.schema !== "axoo-public-art-3d-studio-v1" || !data.site || !data.artwork ||
@@ -4586,17 +4661,15 @@ $("library-place").addEventListener("click",()=>{
 });
 $("library-asset-select").addEventListener("change",refreshAssetLibraryUI);
 $("precision-group-list").addEventListener("change",e=>{
-  const id=Number(e.target?.dataset?.precisionGroupId);
-  if(!id || approvedMaster)return;
-  if(e.target.checked)groupChecked.add(id);else groupChecked.delete(id);
-  e.target.closest("label")?.classList.toggle("is-batch-selected",e.target.checked);
-  $("precision-group").disabled=groupChecked.size<2;
-  refreshBatchStatus();
+  if(e.target?.dataset?.precisionGroupId===undefined||approvedMaster)return;
+  const id=Number(e.target.dataset.precisionGroupId);
+  const root=modelingObjects().find(o=>batchKey(o)===id);
+  if(root)toggleBatchRoot(root,{seed:false,checked:e.target.checked});
 });
 $("precision-multi-search").addEventListener("input",refreshPrecisionUI);
 $("precision-select-visible").addEventListener("click",chooseBatchSearchResults);
 $("precision-clear-selection").addEventListener("click",()=>{
-  groupChecked.clear();refreshPrecisionUI();
+  clearCanvasSelection();
   $("workspace-batch-status").textContent="다중 선택을 해제했습니다. 다른 객체를 선택해 주세요.";
 });
 $("workspace-align").addEventListener("click",()=>runBatchTransform("align"));
@@ -4604,6 +4677,7 @@ $("workspace-distribute").addEventListener("click",()=>runBatchTransform("distri
 $("precision-duplicate").addEventListener("click",duplicateEditable);
 $("precision-group").addEventListener("click",createLogicalGroup);
 $("precision-ungroup").addEventListener("click",ungroupLogical);
+$("precision-restore-main")?.addEventListener("click",restoreMainArtwork);
 $("measure-site-start").addEventListener("click",()=>{
   measuredPoints=[];
   placementMode="measure-point";
@@ -4873,10 +4947,9 @@ $("import-json").addEventListener("change", async e => {
   e.target.value = "";
 });
 transform.addEventListener("dragging-changed", e => { orbit.enabled = !e.value; });
-transform.addEventListener("mouseDown", () => { lastDrag = editSnapshot(); });
+transform.addEventListener("mouseDown", () => { lastDrag = editSnapshot(); lastGroupDragPosition=selectedRoot.position.clone(); });
 transform.addEventListener("mouseUp", () => {
-  const dragStart=lastDrag && selectedRoot!==artRoot
-    ?lastDrag.extras.find(x=>x.id===selectedRoot.userData.extraId)?.transform.p : null;
+
   if (lastDrag && !approvedMaster && selectedMode === "translate" && $("auto-ground").checked &&
       !extraLight(selectedRoot)) {
     const linked=selectedRoot===artRoot?linkedPlinths():[];
@@ -4890,14 +4963,14 @@ transform.addEventListener("mouseUp", () => {
       for(const other of linked.slice(1))other.position.y+=result.deltaY;
     }
   }
-  if(lastDrag && !approvedMaster && selectedMode==="translate" && dragStart){
-    const delta=selectedRoot.position.clone().sub(new THREE.Vector3().fromArray(dragStart));
-    shiftGroupMembers(selectedRoot,delta);
+  if(lastDrag && !approvedMaster && selectedMode==="translate" && lastGroupDragPosition){
+    shiftGroupMembers(selectedRoot,selectedRoot.position.clone().sub(lastGroupDragPosition));
   }
+  lastGroupDragPosition=null;
   if (lastDrag) commit(lastDrag);
   lastDrag = null;
   updateInspector();
-  if(selectedRoot===artRoot)updateLight();
+  if(activeBatchRoots().includes(artRoot))updateLight();
   refreshSelectionOutline();
 });
 transform.addEventListener("objectChange", () => {
@@ -4914,13 +4987,18 @@ transform.addEventListener("objectChange", () => {
       selectedRoot.scale.fromArray(base.map(v => v * factor));
     }
   }
+  // Move selected/group peers during drag, not just after mouseup.
+  if(lastDrag&&lastGroupDragPosition&&!approvedMaster&&selectedMode==="translate"){
+    shiftGroupMembers(selectedRoot,selectedRoot.position.clone().sub(lastGroupDragPosition));
+    lastGroupDragPosition.copy(selectedRoot.position);
+  }
   // Artistic geometry is never rebuilt. All transforms are on the root group.
   updateInspector();
   // Maintain solar direction during interactive artwork dragging; do not
   // recompute the expensive shadow fit until the drag is finished.
   const artDelta=artRoot.position.clone().sub(lastSunArtworkPosition);
-  if(!approvedMaster && selectedRoot===artRoot){
-    translateLinkedPlinths(artDelta);
+  if(!approvedMaster && activeBatchRoots().includes(artRoot)){
+    if(selectedRoot===artRoot)translateLinkedPlinths(artDelta);
     lastSunArtworkPosition.copy(artRoot.position);
     sun.position.add(artDelta);
     sun.target.position.add(artDelta);
@@ -4931,23 +5009,60 @@ transform.addEventListener("objectChange", () => {
   }
   refreshSelectionOutline();
 });
+function closeArtworkMenu(){
+  if(artworkContextMenu)artworkContextMenu.hidden=true;
+}
+function openArtworkMenu(event){
+  if(approvedMaster||placementMode)return;
+  const roots=activeBatchRoots(),hasSelection=gizmoRequested||groupChecked.size>0;
+  const editable=hasSelection&&batchEditable(roots),menu=artworkContextMenu;
+  menu.replaceChildren();
+  const title=document.createElement("div");
+  title.textContent=hasSelection?"선택 객체 "+roots.length+"개":"작품 편집";
+  title.style.cssText="padding:8px 12px;font-size:12px;color:#9fa6b0";
+  menu.append(title);
+  function add(label,enabled,action){
+    const btn=document.createElement("button");btn.type="button";btn.textContent=label;
+    btn.disabled=!enabled;
+    btn.style.cssText="display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer;font:inherit;opacity:"+(enabled?1:.4);
+    btn.addEventListener("click",()=>{closeArtworkMenu();action();});
+    menu.append(btn);
+  }
+  add("🔗 그룹 지정",editable&&roots.length>=2,createLogicalGroup);
+  add("⛓ 그룹 해제",editable&&roots.some(o=>o.userData.groupId),ungroupLogical);
+  add("↔ 함께 이동 (G)",editable,()=>changeMode("translate"));
+  add("🗑 선택 객체 삭제",canDeleteSelection()&&hasSelection,deleteSelectedExtra);
+  if(artRoot.userData.layerHidden)add("↩ 메인 작품 다시 표시",!layerState.groups.artwork.locked,restoreMainArtwork);
+  menu.hidden=false;
+  menu.style.left=Math.max(4,Math.min(event.clientX,window.innerWidth-menu.offsetWidth-4))+"px";
+  menu.style.top=Math.max(4,Math.min(event.clientY,window.innerHeight-menu.offsetHeight-4))+"px";
+}
+artworkContextMenu=document.createElement("div");
+artworkContextMenu.id="artwork-context-menu";
+artworkContextMenu.setAttribute("role","group");
+artworkContextMenu.setAttribute("aria-label","선택 객체 우클릭 메뉴");
+artworkContextMenu.style.cssText="position:fixed;z-index:10000;min-width:190px;padding:5px;background:#20252c;color:#f4f5f7;border:1px solid #4c535e;border-radius:8px;box-shadow:0 8px 28px #0008;font:13px system-ui,sans-serif";
+artworkContextMenu.hidden=true;
+document.body.append(artworkContextMenu);
+document.addEventListener("pointerdown",event=>{if(!artworkContextMenu.contains(event.target))closeArtworkMenu();},true);
+renderer.domElement.addEventListener("contextmenu",event=>event.preventDefault());
 renderer.domElement.addEventListener("pointerdown",e=>{
   pointerDown={x:e.clientX,y:e.clientY,button:e.button,pointerId:e.pointerId};
-  pointerStartedOnGizmo=!!transform.axis&&!placementMode;
+  pointerStartedOnGizmo=e.button===0&&!!transform.axis&&!placementMode;
   mouseMoved=false;
 });
 renderer.domElement.addEventListener("pointermove",e=>{
-  if(e.buttons&&pointerDown&&!isCanvasClick(pointerDown,{
-    x:e.clientX,y:e.clientY,button:pointerDown.button,pointerId:e.pointerId
-  },CLICK_TOLERANCE_PX))mouseMoved=true;
+  if(e.buttons&&pointerDown&&Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y)>CLICK_TOLERANCE_PX)mouseMoved=true;
 });
 renderer.domElement.addEventListener("pointerup",e=>{
   const wasGizmo=pointerStartedOnGizmo;
+  const rightClick=!mouseMoved&&e.button===2&&pointerDown?.button===2&&pointerDown.pointerId===e.pointerId&&Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y)<=CLICK_TOLERANCE_PX;
   const click=!mouseMoved&&!wasGizmo&&isCanvasClick(pointerDown,{
     x:e.clientX,y:e.clientY,button:e.button,pointerId:e.pointerId
   });
   pointerDown=null;
   pointerStartedOnGizmo=false;
+  if(rightClick){openArtworkMenu(e);return;}
   if(!click){mouseMoved=true;return;}
   mouseMoved=false;
   handleSelection(e);
@@ -4957,6 +5072,7 @@ renderer.domElement.addEventListener("pointercancel",()=>{
 });
 window.addEventListener("keydown", e => {
   if (e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[contenteditable]")) return;
+  if (e.key === "Escape" && artworkContextMenu&&!artworkContextMenu.hidden){closeArtworkMenu();e.preventDefault();return;}
   if (e.key === "Escape" && spatialBridge?.cancel()) { e.preventDefault(); return; }
   if (e.key === "Escape" && placementMode) {
     stopAssetPlacement();

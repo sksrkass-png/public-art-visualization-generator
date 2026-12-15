@@ -32,6 +32,7 @@ export function createVisualOptionStage({
   restoreExtras(extraCopy,option.scene.extras,library,artCopy);
   setEditorGizmosVisible(extraCopy,false);
   applyLayerVisibility(option.scene.layers,siteCopy,artCopy,extraCopy);
+  artCopy.visible=artCopy.visible&&option.scene.artwork.hidden!==true;
   staged.add(siteCopy,artCopy,extraCopy);
   if(!sourceSiteFile&&floor?.visible)staged.add(floor.clone());
   const temporaryMaterials=[];
