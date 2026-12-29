@@ -2,6 +2,7 @@ const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
+const {pathToFileURL}=require("node:url");
 const cp=require("node:child_process");
 const OBJ=Buffer.from("o Private_Source_Name\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n");
 (async()=>{
@@ -37,11 +38,27 @@ const OBJ=Buffer.from("o Private_Source_Name\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1
    assert.ok(!fs.existsSync(path.join(folder,"project.json")));
    assert.ok(!fs.existsSync(path.join(folder,"assets")));
    assert.ok(!JSON.stringify(manifest).includes("private-source"));
-   const glb=Buffer.concat(manifest.files.map(f=>fs.readFileSync(path.join(folder,f.path))));
+   assert.equal(manifest.transport,"script-base64");
+   const glb=Buffer.concat(manifest.files.map(f=>{
+     const script=fs.readFileSync(path.join(folder,f.path),"utf8");
+     const match=script.match(/^globalThis\.__AXOO_PREVIEW_CHUNK__=(.*);\s*$/);
+     assert.ok(match);const chunk=Buffer.from(JSON.parse(match[1]),"base64");assert.equal(chunk.length,f.bytes);return chunk;
+   }));
    assert.equal(glb.length,manifest.byteLength);assert.equal(glb.toString("ascii",0,4),"glTF");
    const jsonLength=glb.readUInt32LE(12),json=JSON.parse(glb.toString("utf8",20,20+jsonLength));
    assert.ok(json.meshes.length>1);assert.ok(!JSON.stringify(json).includes("Private_Source_Name"));
    assert.ok(!JSON.stringify(json).includes("editorOnly"));
+   // Regression for the user's actual workflow: double-click extracted index.html.
+   const local=await browser.newContext({viewport:{width:1280,height:720}});
+   const localViewer=await local.newPage();localViewer.on("pageerror",e=>errors.push(e.message));
+   localViewer.on("console",m=>{if(m.type()==="error")console.log("file-console:",m.text());});
+   await localViewer.goto(pathToFileURL(path.join(folder,"index.html")).href,{waitUntil:"domcontentloaded"});
+   await localViewer.locator("#loading").waitFor({state:"hidden",timeout:90000});
+   assert.equal(await localViewer.locator("#title").textContent(),manifest.title);
+   assert.match(await localViewer.locator("#share-state").textContent(),/로컬 프리뷰/);
+   assert.equal(await localViewer.locator("#share").isVisible(),false);
+   await localViewer.locator("#walk").click();assert.equal(await localViewer.locator("#walkpad").isVisible(),true);
+   await local.close();
    // Independent recipient session: no opener, no local editor or project data.
    const recipient=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
    const viewer=await recipient.newPage();viewer.on("pageerror",e=>errors.push(e.message));
@@ -56,6 +73,6 @@ const OBJ=Buffer.from("o Private_Source_Name\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1
    await recipient.close();
    await page.locator("#preview-publish-url").fill("https://example.com/presentation/");
    assert.deepEqual(errors,[]);
-   console.log("PASS v4.3: local read-only preview, imported model GLB, privacy, ZIP, separate mobile recipient, walkthrough and reset");
+   console.log("PASS v4.3.1: studio preview, portable ZIP via file://, separate mobile HTTP recipient, imported geometry, privacy and walkthrough");
  }finally{fs.rmSync(folder,{recursive:true,force:true});await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
