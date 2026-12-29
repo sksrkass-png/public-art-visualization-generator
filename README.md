@@ -6,6 +6,15 @@ A lightweight, static, Korean-first web tool that generates structured, copy-pas
 
 No backend, no build step, no API keys — pure HTML/CSS/JavaScript, deployable directly to GitHub Pages. ⓒ AXOO CORP. — designed as an extension of the AXOO creative portfolio: black-and-white editorial palette, large display typography, sharp (unrounded) grid, generous whitespace, Pretendard typeface. Hierarchy comes from type scale and spacing, not color — the interface is meant to read as a premium creative studio tool, not a configuration dashboard.
 
+## v4.3 — External Project Preview / 외부 전달용 프리뷰
+
+- 왼쪽 프로젝트 메뉴에서 **공개 화면 미리보기**로 완성 장면을 별도 읽기 전용 창에서 검토합니다.
+- **외부 전달 링크용 ZIP 저장**: 공개 장면 GLB(20 MiB 단위 분할), 뷰어, 조명/카메라 설정, 사용 중인 HDR 환경이 포함됩니다. 편집 프로젝트 ZIP, 내부 검수/승인 기록, 숨긴 장면 및 편집 보조 UI는 포함하지 않습니다.
+- ZIP을 압축 해제하고 모든 파일을 그대로 HTTPS 정적 웹 호스팅에 게시합니다. 게시된 폴더나 index.html 주소를 확인하고 스튜디오에서 링크를 복사해 전달합니다. 자동 업로드/별도 서버는 구현하지 않았습니다.
+- 수신자는 로그인이나 스튜디오 설치 없이 WebGL 브라우저에서 회전/패닝/줌, 1인칭 이동, 전체 보기, 처음 시점을 사용할 수 있습니다.
+- 모델 데이터는 접속자에게 내려가므로 편집 UI가 없더라도 추출 방지·비밀 유지 기능은 아닙니다. 공개 승인된 자산만 게시하세요. 실측/충돌 판정은 없으며 기기별 그림자/재질/성능은 차이가 날 수 있습니다.
+- 320 MiB 공개 GLB 한도; 모델을 경량화해 호스팅 용량과 수신 기기 성능에 맞추세요. 뷰어는 현재 Three.js CDN 연결을 사용합니다.
+
 ## Interactive 3D Studio — Alpha 0.1
 
 A new companion editor lives at **[3D STUDIO](https://sksrkass-png.github.io/public-art-visualization-generator/studio/)** (`studio/index.html`).

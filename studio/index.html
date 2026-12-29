@@ -38,7 +38,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.2 · MULTI-OBJECT WORKFLOW</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
+    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.3 · PROJECT PREVIEW</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
     <div class="top-actions">
       <div class="workspace-mode-switch" role="group" aria-label="3D 스튜디오 작업 화면 모드">
         <button id="workspace-quick" type="button" aria-pressed="true">⚡ QUICK</button>
@@ -74,6 +74,28 @@
 
         <label for="project-name">프로젝트 이름</label>
         <input id="project-name" type="text" value="새 공공미술 시안" maxlength="100">
+        <div id="project-preview-tools" class="project-quick-save" style="margin-top:12px">
+          <h3 style="font-size:13px;margin:0 0 6px">🌐 외부 전달용 3D 프리뷰</h3>
+          <p class="hint">완성된 공간·작품·보이는 오브제만 담아 편집 없는 3D 뷰어로 전달합니다.</p>
+          <button id="preview-local" class="outline full" type="button">👁️ 공개 화면 미리보기</button>
+          <button id="preview-export" class="primary full" type="button">↗ 외부 전달 링크용 ZIP 저장</button>
+          <details id="preview-publish-guide">
+            <summary>공개 링크 만들기 · 무료 호스팅</summary>
+            <ol class="hint" style="padding-left:18px">
+              <li>ZIP을 풀고 모든 파일을 한 폴더에 유지합니다.</li>
+              <li>공개 가능한 정적 웹 호스팅에 폴더를 게시합니다.</li>
+              <li>게시된 index.html 또는 폴더 URL을 아래에 입력합니다.</li>
+            </ol>
+            <label for="preview-publish-url">게시된 뷰어 URL</label>
+            <input id="preview-publish-url" type="url" placeholder="https://…/project/" autocomplete="off">
+            <div class="inline">
+              <button id="preview-open-link" class="outline full" type="button">공개 화면 확인</button>
+              <button id="preview-copy-link" class="outline full" type="button">링크 복사</button>
+            </div>
+            <p class="hint">별도 업로드 서버는 연결되어 있지 않습니다. 공유 대상자는 로그인 없이 접근 가능한 주소가 필요합니다.</p>
+          </details>
+          <p class="hint" id="preview-status" role="status" aria-live="polite">원본 ZIP은 포함하지 않습니다. 공개 모델 데이터는 추출이 가능하므로 공개 허용된 프로젝트만 게시하세요.</p>
+        </div>
         <label for="project-mode">프로젝트 유형</label>
         <select id="project-mode" class="mode-selector">
           <option value="public-art">🗿 공공미술 / PUBLIC ART</option>
@@ -1094,6 +1116,6 @@
   }
 })();
 </script>
-<script type="module" src="./studio.js?v=4.2-multi-object"></script>
+<script type="module" src="./studio.js?v=4.3-project-preview"></script>
 </body>
 </html>
