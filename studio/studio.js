@@ -15,6 +15,7 @@ import { Rhino3dmLoader } from "three/addons/loaders/3DMLoader.js";
 import { parseDXF2D, buildDXFReference, DXF_MAX_BYTES } from "./cad-dxf.js";
 import { formatAdvice, adviceText } from "./format-advisor.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import {buildPreviewSnapshot,makePreviewArchive,normalizePublishedUrl,openLocalPreview} from "./preview-export.js?v=4.3";
 import JSZip from "https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -4345,6 +4346,66 @@ async function exportGLB() {
     restoreSitePreview();
   }
 }
+
+// v4.3 — public preview captures independent geometry and presentation settings.
+let previewBusy=false;
+function previewStatus(message){$("preview-status").textContent=message;}
+async function capturePreview(){
+  const restoreSitePreview=siteViewport.suspend();
+  try{
+    return await buildPreviewSnapshot({
+      roots:[siteRoot,artRoot,extrasRoot],ground:floor,plan:planPlane,lights:[sun,ambient,fillLight],
+      camera,target:orbit.target,scene,renderer,environmentMode:$("env-mode").value,
+      hdrFile:hdrSourceFile,projectName:$("project-name").value,onProgress:previewStatus
+    });
+  }finally{restoreSitePreview();}
+}
+function previewControls(busy){
+  previewBusy=busy;
+  $("preview-local").disabled=busy;
+  $("preview-export").disabled=busy;
+}
+$("preview-local").addEventListener("click",async()=>{
+  if(previewBusy)return;
+  let start;
+  const pending=new Promise((resolve,reject)=>{start=()=>capturePreview().then(resolve,reject);});
+  try{
+    openLocalPreview(pending);
+    previewControls(true);
+    start();
+    await pending;
+    previewStatus("로컬 미리보기 생성 완료 · 새 창에서 확인하세요. 외부 공개는 ZIP 게시 후 가능합니다.");
+  }catch(error){previewStatus("미리보기 실패: "+error.message);notify("미리보기 실패: "+error.message);}
+  finally{previewControls(false);}
+});
+$("preview-export").addEventListener("click",async()=>{
+  if(previewBusy)return;
+  previewControls(true);
+  try{
+    const snapshot=await capturePreview();
+    const blob=await makePreviewArchive(snapshot,previewStatus);
+    download(safeFileName()+"-preview.zip",blob);
+    $("preview-publish-guide").open=true;
+    previewStatus("공개용 ZIP 저장 완료 · "+(blob.size/1048576).toFixed(1)+" MB · 압축 해제 후 정적 웹 호스팅에 게시하세요.");
+    notify("외부 전달용 프리뷰 ZIP 저장 완료");
+  }catch(error){previewStatus("공유 패키지 생성 실패: "+error.message);notify("공유 패키지 생성 실패: "+error.message);}
+  finally{previewControls(false);}
+});
+$("preview-open-link").addEventListener("click",()=>{
+  try{
+    const url=normalizePublishedUrl($("preview-publish-url").value);
+    window.open(url,"_blank","noopener,noreferrer");
+    previewStatus("공개 링크를 새 창에서 열었습니다. 모델 전체가 로드되는지 확인하세요.");
+  }catch(error){previewStatus(error.message);}
+});
+$("preview-copy-link").addEventListener("click",async()=>{
+  const field=$("preview-publish-url");
+  try{
+    const url=normalizePublishedUrl(field.value);field.value=url;
+    await navigator.clipboard.writeText(url);
+    previewStatus("공개 URL 복사 완료 · 수신자에게 전달하기 전 다른 기기에서 접속을 확인하세요.");
+  }catch(error){field.focus();field.select();previewStatus("링크 복사 실패 · HTTPS 주소를 확인하거나 직접 복사하세요.");}
+});
 
 // Event connections
 // Delegate changes from dynamically rendered layer rows; site source geometry stays read-only.
