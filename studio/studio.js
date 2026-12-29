@@ -15,7 +15,7 @@ import { Rhino3dmLoader } from "three/addons/loaders/3DMLoader.js";
 import { parseDXF2D, buildDXFReference, DXF_MAX_BYTES } from "./cad-dxf.js";
 import { formatAdvice, adviceText } from "./format-advisor.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
-import {buildPreviewSnapshot,makePreviewArchive,normalizePublishedUrl,openLocalPreview} from "./preview-export.js?v=4.3";
+import {buildPreviewSnapshot,makePreviewArchive,normalizePublishedUrl,openLocalPreview} from "./preview-export.js?v=4.3.1";
 import JSZip from "https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -4386,7 +4386,7 @@ $("preview-export").addEventListener("click",async()=>{
     const blob=await makePreviewArchive(snapshot,previewStatus);
     download(safeFileName()+"-preview.zip",blob);
     $("preview-publish-guide").open=true;
-    previewStatus("공개용 ZIP 저장 완료 · "+(blob.size/1048576).toFixed(1)+" MB · 압축 해제 후 정적 웹 호스팅에 게시하세요.");
+    previewStatus("공개용 ZIP 저장 완료 · "+(blob.size/1048576).toFixed(1)+" MB · 압축 해제 후 index.html을 더블클릭하여 확인하세요. 외부 링크는 웹 게시 후 생성됩니다.");
     notify("외부 전달용 프리뷰 ZIP 저장 완료");
   }catch(error){previewStatus("공유 패키지 생성 실패: "+error.message);notify("공유 패키지 생성 실패: "+error.message);}
   finally{previewControls(false);}

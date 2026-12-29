@@ -6,7 +6,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createSoftReflectionTexture } from "./reflection-environments.js";
 const $=id=>document.getElementById(id);
 const status=$("status"),progress=$("progress");
-const MAX_BYTES=320*1024*1024,CHUNK_BYTES=20*1024*1024;
+const MAX_BYTES=320*1024*1024,CHUNK_BYTES=20*1024*1024,PORTABLE_CHUNK_BYTES=15*1024*1024;
 const scene=new THREE.Scene();
 let renderer,camera,orbit,manifest,model,mode="orbit";
 const keys=new Set();
@@ -29,16 +29,72 @@ function validate(m){
     !Number.isFinite(m.bounds?.groundY)||!m.render||!Array.isArray(m.lights)||m.lights.length>1000)
     throw Error("지원하지 않는 프리뷰 설정입니다");
 }
+function verifyParts(files,total,chunkBytes,prefix,suffix,maxBytes){
+  if(!Number.isInteger(total)||total<1||total>maxBytes||
+    !Array.isArray(files)||files.length!==Math.ceil(total/chunkBytes)||
+    files.some((f,i)=>f.path!==prefix+"-"+String(i+1).padStart(3,"0")+suffix||
+      f.bytes!==Math.min(chunkBytes,total-i*chunkBytes)))
+    throw Error("모델 또는 환경 파일 목록이 유효하지 않습니다");
+}
+function readScriptChunk(path,expected){
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement("script");
+    delete globalThis.__AXOO_PREVIEW_CHUNK__;
+    const done=()=>{script.remove();delete globalThis.__AXOO_PREVIEW_CHUNK__;};
+    script.onload=()=>{
+      try{
+        const encoded=globalThis.__AXOO_PREVIEW_CHUNK__;
+        if(typeof encoded!=="string"||encoded.length!==Math.ceil(expected/3)*4)
+          throw Error("모델 파일 내용이 올바르지 않습니다: "+path);
+        let out;
+        if(typeof Uint8Array.fromBase64==="function")out=Uint8Array.fromBase64(encoded);
+        else{
+          const raw=atob(encoded);out=new Uint8Array(raw.length);
+          for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
+        }
+        if(out.byteLength!==expected)throw Error("모델 파일 손상: "+path);
+        done();resolve(out);
+      }catch(error){done();reject(error);}
+    };
+    script.onerror=()=>{done();reject(Error("모델 파일 누락: "+path+" · ZIP의 모든 파일을 한 폴더에 압축 해제해 주세요"))};
+    script.src="./"+path;document.head.appendChild(script);
+  });
+}
+async function readPortable(files,total,label,progressStart,progressEnd){
+  const bytes=new Uint8Array(total);let offset=0;
+  for(const f of files){
+    status.textContent=label+" · "+Math.round(offset/1048576)+" / "+Math.round(total/1048576)+" MB";
+    bytes.set(await readScriptChunk(f.path,f.bytes),offset);offset+=f.bytes;
+    progress.value=progressStart+(progressEnd-progressStart)*offset/total;
+  }
+  return bytes;
+}
 async function loadPublished(){
   status.textContent="공개 프로젝트 정보를 확인하는 중…";
-  const res=await fetch("./manifest.json");
-  if(!res.ok)throw Error("공개 manifest.json 파일이 없습니다");
-  const m=await res.json();validate(m);
-  if(!Number.isInteger(m.byteLength)||m.byteLength<12||m.byteLength>MAX_BYTES||
-    !Array.isArray(m.files)||m.files.length!==Math.ceil(m.byteLength/CHUNK_BYTES)||
-    m.files.some((f,i)=>f.path!=="scene-"+String(i+1).padStart(3,"0")+".bin"||
-      f.bytes!==Math.min(CHUNK_BYTES,m.byteLength-i*CHUNK_BYTES)))
-    throw Error("모델 파일 목록이 유효하지 않습니다");
+  let m;
+  const embedded=$("preview-manifest");
+  if(embedded)m=JSON.parse(embedded.textContent);
+  else{
+    if(location.protocol==="file:")throw Error("이 ZIP은 이전 버전에서 저장되었습니다. 스튜디오 v4.3.1에서 새 ZIP을 저장해 주세요");
+    const res=await fetch("./manifest.json");
+    if(!res.ok)throw Error("공개 manifest.json 파일이 없습니다");
+    m=await res.json();
+  }
+  validate(m);
+  if(m.transport==="script-base64"){
+    if(m.chunkBytes!==PORTABLE_CHUNK_BYTES||m.byteLength<12)throw Error("지원하지 않는 프리뷰 파일 구성입니다");
+    verifyParts(m.files,m.byteLength,PORTABLE_CHUNK_BYTES,"scene",".js",MAX_BYTES);
+    const bytes=await readPortable(m.files,m.byteLength,"공간 모델 불러오기",0,85);
+    let hdr=null;
+    if(m.hdr){
+      verifyParts(m.hdr.files,m.hdr.byteLength,PORTABLE_CHUNK_BYTES,"environment",".js",20*1024*1024);
+      hdr=new Blob([await readPortable(m.hdr.files,m.hdr.byteLength,"환경 조명 불러오기",85,90)]);
+    }
+    return {manifest:m,buffer:bytes.buffer,hdr};
+  }
+  // Original v4.3 packages remain readable when served over HTTP(S).
+  verifyParts(m.files,m.byteLength,CHUNK_BYTES,"scene",".bin",MAX_BYTES);
+  if(m.byteLength<12)throw Error("모델 파일 크기가 유효하지 않습니다");
   const bytes=new Uint8Array(m.byteLength);
   let offset=0;
   for(const f of m.files){
@@ -58,6 +114,7 @@ async function loadPublished(){
   }
   return {manifest:m,buffer:bytes.buffer,hdr};
 }
+
 function loadLocal(){
   return new Promise((resolve,reject)=>{
     if(!window.opener)return reject(Error("스튜디오에서 로컬 미리보기를 다시 열어 주세요"));
@@ -219,8 +276,22 @@ $("fullscreen").addEventListener("click",async()=>{
 });
 if(!document.documentElement.requestFullscreen)$("fullscreen").hidden=true;
 
+const localPopup=new URLSearchParams(location.search).has("local")&&!$("preview-manifest");
+const publicShare=!localPopup&&location.protocol==="https:";
+$("share").hidden=!publicShare;
+$("share-state").textContent=publicShare?"읽기 전용 · 공개 링크":
+  location.protocol==="file:"?"로컬 프리뷰 · 공유하려면 폴더를 웹에 게시":"로컬 프리뷰 · 외부 공유 링크 아님";
+$("share").addEventListener("click",async()=>{
+  if(!publicShare)return;
+  try{
+    await navigator.clipboard.writeText(location.href);
+    $("share").textContent="복사 완료";
+    setTimeout(()=>{$("share").textContent="링크 복사";},1600);
+  }catch{window.prompt("공개 링크를 복사하세요.",location.href);}
+});
+
 async function init(){
-  const data=await(new URLSearchParams(location.search).has("local")?loadLocal():loadPublished());
+  const data=await(localPopup?loadLocal():loadPublished());
   manifest=data.manifest;validate(manifest);
   if(!(data.buffer instanceof ArrayBuffer)||data.buffer.byteLength>MAX_BYTES||data.buffer.byteLength<12)
     throw Error("모델 데이터 크기가 유효하지 않습니다");

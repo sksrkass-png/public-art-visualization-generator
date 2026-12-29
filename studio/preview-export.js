@@ -5,7 +5,7 @@ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import JSZip from "https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm";
 
 export const PREVIEW_SCHEMA="axoo-preview-v1";
-export const CHUNK_BYTES=20*1024*1024;
+export const CHUNK_BYTES=15*1024*1024; // base64 script stays below 21 MiB per file
 export const MAX_PREVIEW_BYTES=320*1024*1024;
 const base=new URL(".",import.meta.url);
 
@@ -119,32 +119,65 @@ export async function buildPreviewSnapshot({roots,ground,plan,lights,camera,targ
   }
 }
 
+// Classic script chunks can be loaded from file:// by normal browsers, unlike
+// ES module files or fetch(). The HTML's inline module imports only the CDN.
+// This is the same package for local double-click and public HTTPS hosting.
+function base64Blob(blob){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);
+    reader.onerror=()=>reject(reader.error||Error("모델 파일 인코딩 실패"));
+    reader.readAsDataURL(blob);
+  });
+}
+async function writePortableChunks(zip,blob,prefix,onProgress){
+  const files=[];
+  for(let offset=0,index=1;offset<blob.size;offset+=CHUNK_BYTES,index++){
+    const path=prefix+"-"+String(index).padStart(3,"0")+".js";
+    const chunk=blob.slice(offset,offset+CHUNK_BYTES);
+    onProgress("공개 모델 파일 준비 "+Math.min(100,Math.round((offset+chunk.size)/blob.size*100))+"%");
+    const encoded=await base64Blob(chunk);
+    zip.file(path,"globalThis.__AXOO_PREVIEW_CHUNK__="+JSON.stringify(encoded)+";\n");
+    files.push({path,bytes:chunk.size});
+  }
+  return files;
+}
+async function fetchViewer(path){
+  const response=await fetch(new URL(path,base),{cache:"no-cache"});
+  if(!response.ok)throw Error("공개 뷰어 파일을 가져오지 못했습니다: "+path);
+  return response.text();
+}
 export async function makePreviewArchive(snapshot,onProgress=()=>{}){
   const {manifest,buffer,hdr}=snapshot;
   const zip=new JSZip();
-  const files=[];
-  for(let offset=0,index=1;offset<buffer.byteLength;offset+=CHUNK_BYTES,index++){
-    const path="scene-"+String(index).padStart(3,"0")+".bin";
-    const chunk=buffer.slice(offset,offset+CHUNK_BYTES);
-    zip.file(path,chunk);files.push({path,bytes:chunk.byteLength});
-  }
-  const data={...manifest,files,byteLength:buffer.byteLength,hdr:hdr?"environment.hdr":null};
+  const files=await writePortableChunks(zip,new Blob([buffer]),"scene",onProgress);
+  const hdrData=hdr?{byteLength:hdr.size,files:await writePortableChunks(zip,hdr,"environment",onProgress)}:null;
+  const data={...manifest,transport:"script-base64",chunkBytes:CHUNK_BYTES,files,byteLength:buffer.byteLength,hdr:hdrData};
   zip.file("manifest.json",JSON.stringify(data,null,2));
-  if(hdr)zip.file("environment.hdr",hdr);
-  for(const [name,path] of [["index.html","preview-viewer.html"],["viewer.js","preview-viewer.js"],["reflection-environments.js","reflection-environments.js"]]){
-    const response=await fetch(new URL(path,base),{cache:"no-cache"});
-    if(!response.ok)throw Error("공개 뷰어 파일을 가져오지 못했습니다: "+path);
-    let code=await response.text();
-    // The editor preview URL serves this same HTML; published folder uses viewer.js.
-    if(name==="index.html")code=code.replace('src="./preview-viewer.js?v=4.3"','src="./viewer.js"');
-    zip.file(name,code);
-  }
+  const [html,viewer,reflection]=await Promise.all([
+    fetchViewer("preview-viewer.html?v=4.3.1"),
+    fetchViewer("preview-viewer.js?v=4.3.1"),
+    fetchViewer("reflection-environments.js")
+  ]);
+  const moduleTag=/<script type="module" src="[^"]*preview-viewer\.js[^"]*"><\/script>/;
+  const reflectionImport='import { createSoftReflectionTexture } from "./reflection-environments.js";';
+  if(!moduleTag.test(html)||!viewer.includes(reflectionImport))
+    throw Error("공개 뷰어 파일 버전이 일치하지 않습니다. 스튜디오를 새로고침하세요.");
+  const runtime=viewer.replace(reflectionImport,()=>[
+    "const {createSoftReflectionTexture}=(()=>{",
+    reflection.replace(/^export /gm,""),"return {createSoftReflectionTexture};","})();"
+  ].join("\n"));
+  // User text must not be able to terminate the embedded JSON script.
+  const embedded=JSON.stringify(data).replace(/</g,"\\u003c");
+  const portable=html.replace(moduleTag,()=>'<script id="preview-manifest" type="application/json">'+embedded+
+    '</script>\n<script type="module">'+runtime.replace(/<\/script/gi,"<\\/script")+'</script>');
+  zip.file("index.html",portable);
   zip.file("README.txt",[
-    "AXOO CREATIVE 3D STUDIO · 공개용 3D 프리뷰",
-    "1. 이 ZIP을 풀고, 모든 파일을 하나의 폴더에 유지합니다.",
-    "2. 폴더를 HTTPS 정적 웹 호스팅(GitHub Pages 등)에 올립니다.",
-    "3. 공개 URL의 index.html 또는 해당 폴더 주소를 다른 기기의 브라우저에서 열어 확인한 뒤 전달합니다.",
-    "파일을 하나라도 빼거나 이름을 바꾸면 모델이 열리지 않습니다. 로컬 file:// 더블클릭은 지원하지 않습니다.",
+    "AXOO CREATIVE 3D STUDIO · 공개용 3D 프리뷰 v4.3.1",
+    "1. ZIP 전체를 압축 해제합니다. index.html을 더블클릭하면 PC에서 바로 확인할 수 있습니다.",
+    "2. 다른 기기에서 링크로 열려면 압축을 푼 모든 파일을 같은 HTTPS 정적 웹 호스팅 폴더에 게시합니다.",
+    "3. 게시된 index.html을 열고 상단 링크 복사를 눌러 전달합니다. 로컬 파일 주소는 외부에서 열리지 않습니다.",
+    "파일을 하나라도 빼거나 이름을 바꾸면 모델이 열리지 않습니다.",
     "인터넷 연결 및 WebGL을 지원하는 브라우저가 필요합니다. 3D 데이터는 공개 파일에서 추출할 수 있습니다.",
     "내부 편집 설정과 원본 프로젝트 ZIP은 포함하지 않습니다. 공개 가능한 장면만 게시하세요."
   ].join("\n"));
@@ -166,7 +199,7 @@ export function normalizePublishedUrl(raw){
 
 // Open synchronously in a click handler. Only the matching same-origin child can request data.
 export function openLocalPreview(snapshotPromise){
-  const url=new URL("preview-viewer.html?local=1",base);
+  const url=new URL("preview-viewer.html?local=1&v=4.3.1",base);
   const child=window.open(url,"_blank");
   if(!child)throw Error("팝업이 차단되었습니다. 이 사이트의 팝업을 허용해 주세요.");
   const origin=url.origin;

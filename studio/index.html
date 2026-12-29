@@ -38,7 +38,7 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.3 · PROJECT PREVIEW</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
+    <div class="brand"><b>AXOO<span class="brand-dot">.</span></b><span class="brand-divider"></span><span>CREATIVE <strong>3D STUDIO</strong></span><small>VERSION 4.3.1 · PORTABLE PREVIEW</small><small id="project-mode-tag" class="mode-top-tag">PUBLIC ART</small></div>
     <div class="top-actions">
       <div class="workspace-mode-switch" role="group" aria-label="3D 스튜디오 작업 화면 모드">
         <button id="workspace-quick" type="button" aria-pressed="true">⚡ QUICK</button>
@@ -82,9 +82,9 @@
           <details id="preview-publish-guide">
             <summary>공개 링크 만들기 · 무료 호스팅</summary>
             <ol class="hint" style="padding-left:18px">
-              <li>ZIP을 풀고 모든 파일을 한 폴더에 유지합니다.</li>
+              <li>ZIP을 풀고 index.html을 더블클릭해 로컬에서 확인합니다. 모든 파일을 한 폴더에 유지하세요.</li>
               <li>공개 가능한 정적 웹 호스팅에 폴더를 게시합니다.</li>
-              <li>게시된 index.html 또는 폴더 URL을 아래에 입력합니다.</li>
+              <li>게시된 index.html에서 링크 복사 버튼을 누르거나, 폴더 URL을 아래에 입력합니다.</li>
             </ol>
             <label for="preview-publish-url">게시된 뷰어 URL</label>
             <input id="preview-publish-url" type="url" placeholder="https://…/project/" autocomplete="off">
@@ -92,7 +92,7 @@
               <button id="preview-open-link" class="outline full" type="button">공개 화면 확인</button>
               <button id="preview-copy-link" class="outline full" type="button">링크 복사</button>
             </div>
-            <p class="hint">별도 업로드 서버는 연결되어 있지 않습니다. 공유 대상자는 로그인 없이 접근 가능한 주소가 필요합니다.</p>
+            <p class="hint">더블클릭으로 연 화면은 내 PC에서만 열립니다. 외부 전달은 웹에 게시한 HTTPS 주소가 필요합니다. 별도 업로드 서버는 연결되어 있지 않습니다.</p>
           </details>
           <p class="hint" id="preview-status" role="status" aria-live="polite">원본 ZIP은 포함하지 않습니다. 공개 모델 데이터는 추출이 가능하므로 공개 허용된 프로젝트만 게시하세요.</p>
         </div>
@@ -1116,6 +1116,6 @@
   }
 })();
 </script>
-<script type="module" src="./studio.js?v=4.3-project-preview"></script>
+<script type="module" src="./studio.js?v=4.3.1-portable-preview"></script>
 </body>
 </html>
