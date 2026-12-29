@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161719">
+<meta name="robots" content="noindex,nofollow">
+<title>AXOO — 3D Preview</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f4f4f4;background:#191a1c}
+body{display:flex;flex-direction:column;height:100dvh}header{min-height:64px;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#191a1c;border-bottom:1px solid #343638;z-index:2}
+.brand{display:flex;align-items:center;gap:12px;white-space:nowrap;font-size:12px;letter-spacing:.08em}.brand b{font-size:24px;letter-spacing:-.09em}.brand b span{color:#d6e643}.heading{min-width:0;flex:1}.heading h1{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:600}.heading small{color:#aaa;font-size:11px}
+nav{display:flex;gap:6px;flex-wrap:wrap}button{appearance:none;border:1px solid #55575a;background:#232527;color:#f6f6f6;font:inherit;padding:9px 13px;cursor:pointer;border-radius:3px;white-space:nowrap}button:hover,button:focus-visible{border-color:#d6e643}button[aria-pressed=true]{background:#e0e7cd;color:#181a17;border-color:#e0e7cd}button:disabled{opacity:.4;cursor:not-allowed}main{position:relative;flex:1;min-height:0}#view{position:absolute;inset:0;touch-action:none}canvas{display:block;width:100%;height:100%;touch-action:none}
+#loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#191a1c;color:#eee;z-index:3;padding:24px}#loading[hidden],#walkpad[hidden]{display:none}#loading strong{font-size:20px}#status{max-width:460px;color:#b9bbbd;margin:10px 0;overflow-wrap:anywhere}progress{width:min(320px,70vw);accent-color:#d6e643;margin:8px auto}
+#instructions{position:absolute;left:14px;bottom:14px;background:#171819dd;padding:10px 14px;border:1px solid #ffffff20;color:#eee;max-width:calc(100% - 28px);pointer-events:none;font-size:12px;border-radius:3px}#walkpad{position:absolute;right:16px;bottom:60px;display:grid;grid-template-columns:repeat(3,42px);gap:4px;touch-action:none}#walkpad button{height:42px;padding:0;background:#171819db;touch-action:none;font-size:19px}#walkpad button:active{background:#73804d}#walkpad [data-dir=w]{grid-column:2}#walkpad [data-dir=a]{grid-column:1;grid-row:2}#walkpad [data-dir=s]{grid-column:2;grid-row:2}#walkpad [data-dir=d]{grid-column:3;grid-row:2}
+@media(max-width:680px){header{padding:8px 10px;flex-wrap:wrap;gap:5px}.brand small{display:none}.brand b{font-size:21px}.heading h1{font-size:14px}nav{width:100%;gap:4px}nav button{flex:1;padding:7px 5px;font-size:12px}#instructions{bottom:8px;left:8px;right:8px;font-size:11px;padding:7px 9px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+</head>
+<body>
+<header><div class="brand"><b>AXOO<span>.</span></b><small>3D PREVIEW</small></div><div class="heading"><h1 id="title">공간 제안</h1><small>읽기 전용 · 3D 공간 미리보기</small></div>
+<nav aria-label="보기 모드"><button id="orbit" aria-pressed="true" disabled>둘러보기</button><button id="walk" aria-pressed="false" disabled>1인칭 이동</button><button id="reset" disabled>처음 시점</button><button id="fit" disabled>전체 보기</button><button id="fullscreen" type="button">전체 화면</button></nav></header>
+<main><div id="view"></div><div id="loading" role="status" aria-live="polite"><strong>3D 프리뷰를 준비하고 있습니다</strong><p id="status">모델을 불러오는 중…</p><progress id="progress" max="100"></progress><noscript>JavaScript가 필요합니다.</noscript></div>
+<div id="instructions">드래그 · 회전 / 우클릭 드래그 · 이동 / 휠 · 확대·축소</div>
+<div id="walkpad" hidden aria-label="1인칭 이동 조작"><button data-dir="w" aria-label="앞으로">↑</button><button data-dir="a" aria-label="왼쪽으로">←</button><button data-dir="s" aria-label="뒤로">↓</button><button data-dir="d" aria-label="오른쪽으로">→</button><button data-dir="q" aria-label="아래로">−</button><button data-dir="e" aria-label="위로">+</button></div></main>
+<script type="module" src="./preview-viewer.js?v=4.3"></script>
+<script>window.addEventListener("error",function(e){if(e.target && e.target.tagName==="SCRIPT"){document.getElementById("status").textContent="뷰어를 불러오지 못했습니다. 인터넷 연결과 파일 구성을 확인해 주세요."; }},true);</script>
+</body></html>
